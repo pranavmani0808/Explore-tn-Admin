@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from '@/lib/auth/context';
 import { ProtectedRoute } from '@/components/layout/protected-route';
 import { LoginPage } from '@/modules/auth/login-page';
+import { SetPasswordPage } from '@/modules/auth/set-password-page';
 
 // Module Pages
 import { DashboardPage } from '@/modules/dashboard/dashboard-page';
@@ -40,6 +41,7 @@ export function App() {
         <Routes>
           {/* Staff Login */}
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/set-password" element={<SetPasswordPage />} />
 
           {/* Root Redirect */}
           <Route path="/" element={<Navigate to="/dashboard" replace />} />

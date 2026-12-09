@@ -63,7 +63,10 @@ export const LoginPage: React.FC = () => {
     }
     setLoading(true);
     try {
-      await supabase.auth.resetPasswordForEmail(email.trim());
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/set-password`,
+      });
+      if (resetError) throw resetError;
       setForgotSent(true);
       setError(null);
     } catch (err: any) {
