@@ -35,6 +35,7 @@ import {
 import { useAuth } from '@/lib/auth/context';
 import { hasPermission } from '@/lib/permissions/rbac';
 import { StaffPermission } from '@/types/staff';
+import { SITE } from '@/lib/site-url';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -239,7 +240,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onCloseMobile }) => {
           </div>
 
           <a
-            href="https://explore-tn-ochre.vercel.app"
+            href={SITE}
             target="_blank"
             rel="noreferrer"
             className="flex items-center justify-center gap-1.5 mt-2 py-1.5 text-[10px] text-zinc-400 hover:text-zinc-200 transition-colors"

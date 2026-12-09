@@ -2,7 +2,8 @@ import React, { useState, useMemo } from 'react';
 import { getAllDistrictsDetailed, DistrictData } from '@/lib/districts';
 import { DataTable, Column } from '@/components/tables/data-table';
 import { Button } from '@/components/ui/button';
-import { Eye, CheckCircle2 } from 'lucide-react';
+import { Eye, CheckCircle2, ExternalLink } from 'lucide-react';
+import { siteDistrictUrl } from '@/lib/site-url';
 
 export const DistrictsPage: React.FC = () => {
   const [search, setSearch] = useState('');
@@ -91,6 +92,9 @@ export const DistrictsPage: React.FC = () => {
           >
             <Eye className="size-3.5" />
           </button>
+          <a href={siteDistrictUrl(d.slug)} target="_blank" rel="noreferrer" title="View on the public site" className="p-1.5 rounded-lg text-zinc-400 hover:text-emerald-300 hover:bg-zinc-800 transition-colors">
+            <ExternalLink className="size-3.5" />
+          </a>
         </div>
       ),
     },
@@ -174,6 +178,9 @@ export const DistrictsPage: React.FC = () => {
             </div>
 
             <div className="flex justify-end pt-2">
+              <a href={siteDistrictUrl(selectedDistrict.slug)} target="_blank" rel="noreferrer" className="mr-2 inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-xs font-semibold">
+                <ExternalLink className="size-3.5" /> View on site
+              </a>
               <Button size="sm" variant="outline" onClick={() => setSelectedDistrict(null)}>
                 Close Preview
               </Button>

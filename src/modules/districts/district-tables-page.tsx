@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import { getAllDistrictsDetailed, DistrictData } from '@/lib/districts';
 import { DataTable, Column } from '@/components/tables/data-table';
 import { Button } from '@/components/ui/button';
-import { Table, MapPin, Search } from 'lucide-react';
+import { Table, MapPin, Search, ExternalLink, ImageIcon } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { siteDistrictUrl, sitePlaceUrl } from '@/lib/site-url';
 
 export const DistrictTablesPage: React.FC = () => {
   const allDistricts = getAllDistrictsDetailed();
@@ -70,6 +72,21 @@ export const DistrictTablesPage: React.FC = () => {
         </span>
       ),
     },
+    {
+      key: 'actions',
+      header: 'Actions',
+      className: 'text-right',
+      render: (a) => (
+        <div className="flex items-center justify-end gap-1">
+          <a href={sitePlaceUrl(a.name)} target="_blank" rel="noreferrer" title="View on the public site" className="p-1.5 rounded-lg text-zinc-400 hover:text-emerald-300 hover:bg-zinc-800">
+            <ExternalLink className="size-3.5" />
+          </a>
+          <Link to={`/media?q=${encodeURIComponent(a.name)}`} title="Change photo" className="p-1.5 rounded-lg text-zinc-400 hover:text-emerald-300 hover:bg-zinc-800">
+            <ImageIcon className="size-3.5" />
+          </Link>
+        </div>
+      ),
+    },
   ];
 
   return (
@@ -105,6 +122,12 @@ export const DistrictTablesPage: React.FC = () => {
           ))}
         </div>
       </div>
+
+      {currentDistrict && (
+        <a href={siteDistrictUrl(currentDistrict.slug)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-xs font-semibold">
+          <ExternalLink className="size-3.5" /> View {currentDistrict.name} on the public site
+        </a>
+      )}
 
       <DataTable
         columns={columns}

@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ImageOff, Search, X } from 'lucide-react';
+import { ExternalLink, ImageOff, Search, X } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { sitePlaceUrl } from '@/lib/site-url';
 import { Button } from '@/components/ui/button';
 import { staffList, staffUpdate } from '@/lib/staff-api';
 import MEDIA from '@/lib/media-manifest.json';
@@ -16,7 +18,7 @@ export const PlacePhotos: React.FC = () => {
   const [places, setPlaces] = useState<Place[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(useSearchParams()[0].get('q') ?? '');
   const [filter, setFilter] = useState<'all' | 'missing' | 'shared'>('all');
   const [editing, setEditing] = useState<Place | null>(null);
 
@@ -107,6 +109,9 @@ export const PlacePhotos: React.FC = () => {
                 <button onClick={() => setEditing(p)} className="flex-1 h-7 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-[11px] font-semibold cursor-pointer">
                   {p.image_url ? 'Change' : 'Add photo'}
                 </button>
+                <a href={sitePlaceUrl(p.slug || p.name)} target="_blank" rel="noreferrer" title="View on the public site" className="h-7 px-2 inline-flex items-center rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300">
+                  <ExternalLink className="size-3.5" />
+                </a>
                 {p.image_url && (
                   <button
                     onClick={() => window.confirm(`Remove the photo from ${p.name}? The site will show a generic image instead.`) && save(p, null).catch((e) => setError(e.message))}
