@@ -13,6 +13,7 @@ export const UsersPage: React.FC = () => {
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [mainSiteConnected, setMainSiteConnected] = useState(true);
   const { user: me } = useAuth();
   const canManageStaff = me ? hasPermission(me.role, 'manage_rbac') : false;
   const [search, setSearch] = useState('');
@@ -32,13 +33,17 @@ export const UsersPage: React.FC = () => {
     role: (u.role || 'EXPLORER').toUpperCase(),
     status: (u.status || 'ACTIVE').toUpperCase(),
     created: u.created_at ? u.created_at.split('T')[0] : '—',
+    source: u.source,
+    lastSignIn: u.last_sign_in_at ? new Date(u.last_sign_in_at).toLocaleDateString() : '—',
   });
 
   const fetchUsers = async () => {
     setLoading(true);
     setError(null);
     try {
-      setUsers((await staffList<any[]>('users')).map(toRow));
+      const res = await staffList<{ users: any[]; mainSiteConnected: boolean }>('users');
+      setUsers(res.users.map(toRow));
+      setMainSiteConnected(res.mainSiteConnected);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -88,7 +93,7 @@ export const UsersPage: React.FC = () => {
   const handleSaveUser = async (formData: any) => {
     if (editingUser) {
       const saved = await staffUpdate('users', { id: editingUser.id, name: formData.name, role: formData.role, status: formData.status });
-      setUsers((prev) => prev.map((u) => (u.id === saved.id ? toRow(saved) : u)));
+      setUsers((prev) => prev.map((u) => (u.id === saved.id ? { ...u, ...toRow(saved), source: u.source, lastSignIn: u.lastSignIn } : u)));
     } else {
       const saved = await staffUpdate('staff-create', { name: formData.name, email: formData.email, password: formData.password, role: formData.role });
       setUsers((prev) => [toRow(saved), ...prev]);
@@ -99,7 +104,7 @@ export const UsersPage: React.FC = () => {
     if (!deleteTarget) return;
     try {
       const saved = await staffUpdate('users', { id: deleteTarget.id, status: 'suspended' });
-      setUsers((prev) => prev.map((u) => (u.id === saved.id ? toRow(saved) : u)));
+      setUsers((prev) => prev.map((u) => (u.id === saved.id ? { ...u, ...toRow(saved), source: u.source, lastSignIn: u.lastSignIn } : u)));
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -158,7 +163,12 @@ export const UsersPage: React.FC = () => {
     {
       key: 'created',
       header: 'Registered',
-      render: (u) => <span className="font-mono text-[11px] text-zinc-400">{u.created}</span>,
+      render: (u) => (
+        <div className="font-mono text-[11px] text-zinc-400">
+          <p>{u.created}</p>
+          <p className="text-[10px] text-zinc-500">{u.source === 'main site' ? `Main site · last sign-in ${u.lastSignIn}` : 'Database only'}</p>
+        </div>
+      ),
     },
     {
       key: 'actions',
@@ -224,6 +234,13 @@ export const UsersPage: React.FC = () => {
           </Button>}
         </div>
       </div>
+
+      {!loading && !mainSiteConnected && (
+        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs">
+          Main-site accounts aren't listed: travelers sign in with Clerk, and the staff API has no CLERK_SECRET_KEY. Add the
+          main site's CLERK_SECRET_KEY to this app's environment to see every account.
+        </div>
+      )}
 
       {error && (
         <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs">{error}</div>

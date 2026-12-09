@@ -40,6 +40,36 @@ const count = async (db: SupabaseClient, table: string, filter?: [string, string
   return n ?? 0;
 };
 
+// Main-site travelers sign in with Clerk, so many never get a public.users row.
+// shortcut: reads up to 2,000 Clerk users; page further when the site grows past that.
+type ClerkUser = { id: string; email: string; name: string; created_at: string; last_sign_in_at: string | null };
+async function clerkUsers(): Promise<ClerkUser[] | null> {
+  const key = process.env.CLERK_SECRET_KEY;
+  if (!key) return null;
+  const out: ClerkUser[] = [];
+  for (let offset = 0; offset < 2000; offset += 500) {
+    const res = await fetch(`https://api.clerk.com/v1/users?limit=500&offset=${offset}&order_by=-created_at`, { headers: { authorization: `Bearer ${key}` } });
+    if (!res.ok) throw new HttpError(502, `Clerk returned ${res.status} when listing main-site accounts`);
+    const page: any[] = await res.json();
+    for (const u of page) {
+      const primary = u.email_addresses?.find((e: any) => e.id === u.primary_email_address_id) ?? u.email_addresses?.[0];
+      out.push({
+        id: u.id,
+        email: (primary?.email_address ?? '').toLowerCase(),
+        name: [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || '',
+        created_at: new Date(u.created_at).toISOString(),
+        last_sign_in_at: u.last_sign_in_at ? new Date(u.last_sign_in_at).toISOString() : null,
+      });
+    }
+    if (page.length < 500) break;
+  }
+  return out;
+}
+
+async function clerkUser(id: string): Promise<ClerkUser | null> {
+  return (await clerkUsers())?.find((u) => u.id === id) ?? null;
+}
+
 async function audit(ctx: Ctx, action: string, entityType: string, entityId: string, entityName: string, details: unknown) {
   await ctx.db.from('audit_logs').insert({
     actor_id: ctx.staff.id,
@@ -73,7 +103,19 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
 
   users: {
     permission: 'manage_users',
-    list: ({ db }) => rows(db.from('users').select('id, name, email, role, status, created_at').order('created_at', { ascending: false })),
+    // Every database row plus every main-site (Clerk) account, matched by email.
+    list: async ({ db }) => {
+      const [dbRows, clerk] = await Promise.all([rows(db.from('users').select('id, name, email, role, status, created_at')), clerkUsers()]);
+      const byEmail = new Map<string, any>(dbRows.map((r: any) => [r.email.toLowerCase(), { ...r, source: 'database', last_sign_in_at: null }]));
+      for (const c of clerk ?? []) {
+        const row = byEmail.get(c.email);
+        byEmail.set(c.email, row
+          ? { ...row, name: row.name || c.name, source: 'main site', clerk_id: c.id, last_sign_in_at: c.last_sign_in_at }
+          : { id: c.id, email: c.email, name: c.name || c.email.split('@')[0], role: 'explorer', status: 'active', created_at: c.created_at, source: 'main site', clerk_id: c.id, last_sign_in_at: c.last_sign_in_at });
+      }
+      const users = [...byEmail.values()].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+      return { users, mainSiteConnected: clerk !== null };
+    },
     update: async (ctx) => {
       const { db, staff, body } = ctx;
       need(body.id, 'id is required');
@@ -84,8 +126,14 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
       need(!patch.role || STAFF_ROLES.has(patch.role) || TRAVELER_ROLES.has(patch.role), 'Unknown role');
       need(!patch.status || ACCOUNT_STATUSES.has(patch.status), 'Unknown status');
 
-      const current = await rows(db.from('users').select('email, role').eq('id', body.id).maybeSingle());
-      if (!current) throw new HttpError(404, 'User not found');
+      let current = await rows(db.from('users').select('email, role').eq('id', body.id).maybeSingle());
+      if (!current) {
+        // A main-site account with no row yet: create it under the Clerk id, as the main site would.
+        const c = String(body.id).startsWith('user_') ? await clerkUser(body.id) : null;
+        if (!c) throw new HttpError(404, 'User not found');
+        await rows(db.from('users').insert({ id: c.id, email: c.email, name: c.name || c.email.split('@')[0], role: 'explorer', status: 'active' }));
+        current = { email: c.email, role: 'explorer' };
+      }
       const touchesStaff = STAFF_ROLES.has(current.role) || (patch.role && STAFF_ROLES.has(patch.role));
       if (touchesStaff && !hasPermission(staff.role, 'manage_rbac')) throw new HttpError(403, 'Only a Super Admin can change staff accounts');
 
