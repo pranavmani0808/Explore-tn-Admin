@@ -1,4 +1,4 @@
-import { StaffRole, StaffPermission } from '@/types/staff';
+import type { StaffRole, StaffPermission } from '../../types/staff';
 
 export const ROLE_PERMISSIONS: Record<StaffRole, StaffPermission[]> = {
   SUPER_ADMIN: [

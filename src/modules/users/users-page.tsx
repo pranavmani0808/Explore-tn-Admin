@@ -1,24 +1,20 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { DataTable, Column } from '@/components/tables/data-table';
-import { supabase } from '@/lib/supabase/client';
+import { staffList, staffUpdate } from '@/lib/staff-api';
+import { useAuth } from '@/lib/auth/context';
+import { hasPermission } from '@/lib/permissions/rbac';
 import { ShieldCheck, UserCheck, Eye, Edit, Trash2, Plus, Users, UserCog } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ConfirmModal } from '@/components/modals/confirm-modal';
 import { UserEditorModal } from './user-editor-modal';
 
-const DEFAULT_USERS = [
-  { id: 'usr-1', name: 'Pranav (Super Admin)', email: 'admin@exploretn.com', role: 'SUPER_ADMIN', status: 'ACTIVE', created: '2026-10-03' },
-  { id: 'usr-2', name: 'Santhosh Kumar', email: 'santhosh@exploretn.com', role: 'CONTENT_MANAGER', status: 'ACTIVE', created: '2026-10-04' },
-  { id: 'usr-3', name: 'Kavitha R.', email: 'kavitha@exploretn.com', role: 'EVENT_MODERATOR', status: 'ACTIVE', created: '2026-10-05' },
-  { id: 'usr-4', name: 'Vimal Nathan', email: 'vimal@exploretn.com', role: 'SUPPORT_AGENT', status: 'ACTIVE', created: '2026-10-06' },
-  { id: 'usr-5', name: 'Ananya Rao', email: 'ananya.rao@gmail.com', role: 'EXPLORER', status: 'ACTIVE', created: '2026-10-06' },
-  { id: 'usr-6', name: 'Ramesh Krishnan', email: 'ramesh.trek@gmail.com', role: 'SCOUT', status: 'ACTIVE', created: '2026-10-05' },
-];
-
 export const UsersPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'all' | 'staff' | 'users'>('all');
-  const [users, setUsers] = useState<any[]>(DEFAULT_USERS);
-  const [loading, setLoading] = useState(false);
+  const [users, setUsers] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const { user: me } = useAuth();
+  const canManageStaff = me ? hasPermission(me.role, 'manage_rbac') : false;
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const pageSize = 10;
@@ -29,30 +25,22 @@ export const UsersPage: React.FC = () => {
   const [modalMode, setModalMode] = useState<'user' | 'staff'>('staff');
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
 
+  const toRow = (u: any) => ({
+    id: u.id,
+    name: u.name || 'User',
+    email: u.email,
+    role: (u.role || 'EXPLORER').toUpperCase(),
+    status: (u.status || 'ACTIVE').toUpperCase(),
+    created: u.created_at ? u.created_at.split('T')[0] : '—',
+  });
+
   const fetchUsers = async () => {
     setLoading(true);
+    setError(null);
     try {
-      const { data, error } = await supabase.from('users').select('*').limit(50);
-      if (data && data.length > 0) {
-        const mapped = data.map((u: any) => ({
-          id: u.id,
-          name: u.name || 'User',
-          email: u.email,
-          role: (u.role || 'EXPLORER').toUpperCase(),
-          status: (u.status || 'ACTIVE').toUpperCase(),
-          created: u.created_at ? u.created_at.split('T')[0] : '2026-10-06',
-        }));
-        // Merge with staff seeds ensuring admin@exploretn.com is always present
-        const combined = [...mapped];
-        DEFAULT_USERS.forEach((def) => {
-          if (!combined.some((c) => c.email.toLowerCase() === def.email.toLowerCase())) {
-            combined.unshift(def);
-          }
-        });
-        setUsers(combined);
-      }
-    } catch (err) {
-      console.warn('Fallback users display:', err);
+      setUsers((await staffList<any[]>('users')).map(toRow));
+    } catch (err: any) {
+      setError(err.message);
     } finally {
       setLoading(false);
     }
@@ -96,51 +84,24 @@ export const UsersPage: React.FC = () => {
     return filteredUsers.slice((page - 1) * pageSize, page * pageSize);
   }, [filteredUsers, page, pageSize]);
 
+  // Errors are thrown so the editor modal shows them and stays open.
   const handleSaveUser = async (formData: any) => {
-    try {
-      // Upsert into Supabase public.users table
-      await supabase.from('users').upsert({
-        id: formData.id,
-        name: formData.name,
-        email: formData.email.toLowerCase().trim(),
-        role: formData.role.toLowerCase(),
-        status: formData.status.toLowerCase(),
-        updated_at: new Date().toISOString(),
-      }, { onConflict: 'email' });
-
-      if (editingUser) {
-        setUsers((prev) =>
-          prev.map((u) => (u.id === editingUser.id ? { ...u, ...formData } : u))
-        );
-      } else {
-        setUsers((prev) => [formData, ...prev]);
-      }
-    } catch (err) {
-      console.error('Save user error:', err);
-      // Still update UI state locally
-      if (editingUser) {
-        setUsers((prev) =>
-          prev.map((u) => (u.id === editingUser.id ? { ...u, ...formData } : u))
-        );
-      } else {
-        setUsers((prev) => [formData, ...prev]);
-      }
+    if (editingUser) {
+      const saved = await staffUpdate('users', { id: editingUser.id, name: formData.name, role: formData.role, status: formData.status });
+      setUsers((prev) => prev.map((u) => (u.id === saved.id ? toRow(saved) : u)));
+    } else {
+      const saved = await staffUpdate('staff-create', { name: formData.name, email: formData.email, password: formData.password, role: formData.role });
+      setUsers((prev) => [toRow(saved), ...prev]);
     }
   };
 
   const handleDeleteUser = async () => {
     if (!deleteTarget) return;
     try {
-      // Soft-delete or update status to suspended
-      await supabase
-        .from('users')
-        .update({ status: 'suspended' })
-        .eq('id', deleteTarget.id);
-
-      setUsers((prev) => prev.filter((u) => u.id !== deleteTarget.id));
-    } catch (err) {
-      console.warn('Remove user error:', err);
-      setUsers((prev) => prev.filter((u) => u.id !== deleteTarget.id));
+      const saved = await staffUpdate('users', { id: deleteTarget.id, status: 'suspended' });
+      setUsers((prev) => prev.map((u) => (u.id === saved.id ? toRow(saved) : u)));
+    } catch (err: any) {
+      setError(err.message);
     } finally {
       setDeleteTarget(null);
     }
@@ -203,7 +164,10 @@ export const UsersPage: React.FC = () => {
       key: 'actions',
       header: 'Actions',
       className: 'text-right',
-      render: (u) => (
+      render: (u) => {
+        if (u.id === me?.id) return <span className="text-[10px] font-mono text-zinc-500">You</span>;
+        if (isStaffRole(u.role) && !canManageStaff) return null;
+        return (
         <div className="flex items-center justify-end gap-1.5">
           <button
             onClick={() => {
@@ -216,7 +180,7 @@ export const UsersPage: React.FC = () => {
           >
             <Edit className="size-3.5" />
           </button>
-          {u.email !== 'admin@exploretn.com' && (
+          {u.status !== 'SUSPENDED' && (
             <button
               onClick={() => setDeleteTarget(u)}
               className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
@@ -226,7 +190,8 @@ export const UsersPage: React.FC = () => {
             </button>
           )}
         </div>
-      ),
+        );
+      },
     },
   ];
 
@@ -239,27 +204,13 @@ export const UsersPage: React.FC = () => {
             User & Staff Access Management
           </h1>
           <p className="text-xs text-zinc-400 font-mono mt-1">
-            Create, inspect, update roles, or suspend traveler accounts and internal staff operators.
+            Every account in the shared ExploreTN database. Only a Super Admin can add staff or change staff roles.
           </p>
         </div>
 
         {/* Action Buttons */}
         <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              setEditingUser(null);
-              setModalMode('user');
-              setIsModalOpen(true);
-            }}
-            className="gap-1.5 font-bold cursor-pointer"
-          >
-            <Users className="size-3.5" />
-            <span>Add Traveler User</span>
-          </Button>
-
-          <Button
+          {canManageStaff && <Button
             size="sm"
             onClick={() => {
               setEditingUser(null);
@@ -270,9 +221,13 @@ export const UsersPage: React.FC = () => {
           >
             <Plus className="size-3.5" />
             <span>Add Staff Member</span>
-          </Button>
+          </Button>}
         </div>
       </div>
+
+      {error && (
+        <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs">{error}</div>
+      )}
 
       {/* Tabs */}
       <div className="flex items-center gap-1 p-1 bg-zinc-900 border border-zinc-800 rounded-xl w-fit text-xs font-mono">
@@ -343,7 +298,7 @@ export const UsersPage: React.FC = () => {
       <ConfirmModal
         isOpen={Boolean(deleteTarget)}
         title={`Remove / Suspend Account: ${deleteTarget?.name}`}
-        description={`Are you sure you want to remove access for "${deleteTarget?.email}"? The user will be suspended and prevented from authenticating.`}
+        description={`Are you sure you want to remove access for "${deleteTarget?.email}"? The account will be marked suspended. Suspended staff can no longer sign in to this console.`}
         variant="danger"
         confirmLabel="Suspend Account"
         onConfirm={handleDeleteUser}

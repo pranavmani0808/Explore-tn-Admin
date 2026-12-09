@@ -1,0 +1,212 @@
+// Staff API: the only place that holds SUPABASE_SECRET_KEY. Every request must carry the
+// signed-in staff member's Supabase access token; the role and permission are checked here,
+// on the server, before the secret-key client touches the database.
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { hasPermission, mapDatabaseRoleToStaffRole } from '../src/lib/permissions/rbac.js';
+import type { StaffPermission, StaffRole } from '../src/types/staff';
+
+type Staff = { id: string; email: string; role: StaffRole };
+type Ctx = { db: SupabaseClient; staff: Staff; body: any };
+
+const json = (status: number, data: unknown) =>
+  new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+
+class HttpError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+// The Events app stores its event registry as one row of place_suggestions; it is not a traveler suggestion.
+const EVENT_REGISTRY = 'GLOBAL_EVENT_REGISTRY';
+const STAFF_ROLES = new Set(['super_admin', 'admin', 'content_manager', 'event_moderator', 'community_moderator', 'organizer_manager', 'ai_admin', 'analyst', 'support_agent', 'system_admin']);
+const TRAVELER_ROLES = new Set(['explorer', 'scout', 'organizer']);
+const ACCOUNT_STATUSES = new Set(['active', 'suspended', 'pending']);
+const PLACE_TABLES = ['ariyalur', 'chengalpattu', 'chennai', 'coimbatore', 'cuddalore', 'dharmapuri', 'dindigul', 'erode', 'kallakurichi', 'kancheepuram', 'karur', 'krishnagiri', 'madurai', 'mayiladuthurai', 'nagapattinam', 'namakkal', 'nilgiris', 'perambalur', 'pudukkottai', 'ramanathapuram', 'ranipet', 'salem', 'sivaganga', 'tenkasi', 'thanjavur', 'theni', 'tiruchirappalli', 'tirunelveli', 'tirupattur', 'tiruppur', 'tiruvannamalai', 'tiruvarur', 'thoothukudi', 'vellore', 'viluppuram', 'virudhunagar', 'kanniyakumari', 'tiruvallur'].map((d) => `places_${d}`);
+
+const need = (cond: unknown, message: string) => {
+  if (!cond) throw new HttpError(400, message);
+};
+const pick = (body: any, keys: string[]) => Object.fromEntries(keys.filter((k) => body?.[k] !== undefined).map((k) => [k, body[k]]));
+const rows = async (q: PromiseLike<{ data: any; error: any }>) => {
+  const { data, error } = await q;
+  if (error) throw new HttpError(500, error.message);
+  return data;
+};
+const count = async (db: SupabaseClient, table: string, filter?: [string, string]) => {
+  let q = db.from(table).select('*', { count: 'exact', head: true });
+  if (filter) q = q.eq(filter[0], filter[1]);
+  const { count: n } = await q;
+  return n ?? 0;
+};
+
+async function audit(ctx: Ctx, action: string, entityType: string, entityId: string, entityName: string, details: unknown) {
+  await ctx.db.from('audit_logs').insert({
+    actor_id: ctx.staff.id,
+    performed_by: ctx.staff.email,
+    role: ctx.staff.role,
+    action,
+    entity_type: entityType,
+    entity_id: entityId,
+    entity_name: entityName,
+    details: JSON.stringify(details),
+  });
+}
+
+// resource -> permission and handlers. GET lists, POST changes one record.
+const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) => Promise<unknown>; update?: (c: Ctx) => Promise<unknown> }> = {
+  stats: {
+    permission: 'view_dashboard',
+    list: async ({ db }) => {
+      const [users, staff, suggestions, queries, reviews, trips, places] = await Promise.all([
+        count(db, 'users'),
+        rows(db.from('users').select('role')).then((r: any[]) => r.filter((u) => STAFF_ROLES.has((u.role || '').toLowerCase())).length),
+        count(db, 'place_suggestions', ['status', 'pending']),
+        count(db, 'user_queries', ['status', 'open']),
+        count(db, 'user_reviews', ['status', 'flagged']),
+        count(db, 'saved_trips'),
+        Promise.all(PLACE_TABLES.map((t) => count(db, t))).then((n) => n.reduce((a, b) => a + b, 0)),
+      ]);
+      return { users, staff, pendingSuggestions: suggestions, openQueries: queries, flaggedReviews: reviews, savedTrips: trips, places };
+    },
+  },
+
+  users: {
+    permission: 'manage_users',
+    list: ({ db }) => rows(db.from('users').select('id, name, email, role, status, created_at').order('created_at', { ascending: false })),
+    update: async (ctx) => {
+      const { db, staff, body } = ctx;
+      need(body.id, 'id is required');
+      need(body.id !== staff.id, 'You cannot change your own account here');
+      const patch = pick(body, ['name', 'role', 'status']);
+      if (patch.role) patch.role = String(patch.role).toLowerCase();
+      if (patch.status) patch.status = String(patch.status).toLowerCase();
+      need(!patch.role || STAFF_ROLES.has(patch.role) || TRAVELER_ROLES.has(patch.role), 'Unknown role');
+      need(!patch.status || ACCOUNT_STATUSES.has(patch.status), 'Unknown status');
+
+      const current = await rows(db.from('users').select('email, role').eq('id', body.id).maybeSingle());
+      if (!current) throw new HttpError(404, 'User not found');
+      const touchesStaff = STAFF_ROLES.has(current.role) || (patch.role && STAFF_ROLES.has(patch.role));
+      if (touchesStaff && !hasPermission(staff.role, 'manage_rbac')) throw new HttpError(403, 'Only a Super Admin can change staff accounts');
+
+      const updated = await rows(db.from('users').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', body.id).select('id, name, email, role, status, created_at').single());
+      await audit(ctx, 'USER_UPDATED', 'user', body.id, current.email, patch);
+      return updated;
+    },
+  },
+
+  // Creates a Supabase Auth login plus its public.users row, so the new staff member can sign in.
+  'staff-create': {
+    permission: 'manage_rbac',
+    update: async (ctx) => {
+      const { db, body } = ctx;
+      const email = String(body.email || '').trim().toLowerCase();
+      const role = String(body.role || '').toLowerCase();
+      need(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), 'A valid email is required');
+      need(String(body.password || '').length >= 8, 'The temporary password must be at least 8 characters');
+      need(STAFF_ROLES.has(role), 'Pick a staff role');
+      need(String(body.name || '').trim(), 'Name is required');
+
+      const { data, error } = await db.auth.admin.createUser({ email, password: body.password, email_confirm: true, user_metadata: { full_name: body.name } });
+      if (error) throw new HttpError(400, error.message);
+      const { error: rowError } = await db.from('users').insert({ id: data.user.id, email, name: String(body.name).trim(), role, status: 'active' });
+      if (rowError) {
+        await db.auth.admin.deleteUser(data.user.id); // don't leave a login with no staff row
+        throw new HttpError(400, rowError.message);
+      }
+      await audit(ctx, 'STAFF_CREATED', 'user', data.user.id, email, { role });
+      return { id: data.user.id, email, name: body.name, role, status: 'active', created_at: new Date().toISOString() };
+    },
+  },
+
+  suggestions: {
+    permission: 'manage_suggestions',
+    list: ({ db }) => rows(db.from('place_suggestions').select('*').neq('category', EVENT_REGISTRY).order('created_at', { ascending: false }).limit(500)),
+    update: async (ctx) => {
+      const { db, staff, body } = ctx;
+      need(body.id, 'id is required');
+      need(['pending', 'approved', 'rejected'].includes(body.status), 'Unknown status');
+      const updated = await rows(
+        db.from('place_suggestions')
+          .update({ status: body.status, review_notes: body.review_notes ?? null, reviewed_by: staff.email, updated_at: new Date().toISOString() })
+          .eq('id', body.id).neq('category', EVENT_REGISTRY).select('*').single(),
+      );
+      await audit(ctx, `SUGGESTION_${body.status.toUpperCase()}`, 'place_suggestion', body.id, updated.name, { review_notes: body.review_notes });
+      return updated;
+    },
+  },
+
+  queries: {
+    permission: 'manage_helpdesk',
+    list: ({ db }) => rows(db.from('user_queries').select('*').order('created_at', { ascending: false }).limit(500)),
+    update: async (ctx) => {
+      const { db, staff, body } = ctx;
+      need(body.id, 'id is required');
+      need(['open', 'in_progress', 'resolved'].includes(body.status), 'Unknown status');
+      const resolved = body.status === 'resolved';
+      const updated = await rows(
+        db.from('user_queries')
+          .update({ status: body.status, reply: body.reply ?? null, resolved_by: resolved ? staff.email : null, resolved_at: resolved ? new Date().toISOString() : null })
+          .eq('id', body.id).select('*').single(),
+      );
+      await audit(ctx, `QUERY_${body.status.toUpperCase()}`, 'user_query', body.id, updated.subject, { reply: body.reply });
+      return updated;
+    },
+  },
+
+  reviews: {
+    permission: 'manage_reviews',
+    list: ({ db }) => rows(db.from('user_reviews').select('*').order('created_at', { ascending: false }).limit(500)),
+    update: async (ctx) => {
+      const { db, body } = ctx;
+      need(body.id, 'id is required');
+      need(['published', 'flagged', 'hidden'].includes(body.status), 'Unknown status');
+      const updated = await rows(db.from('user_reviews').update({ status: body.status, updated_at: new Date().toISOString() }).eq('id', body.id).select('*').single());
+      await audit(ctx, `REVIEW_${body.status.toUpperCase()}`, 'user_review', body.id, updated.place_name, {});
+      return updated;
+    },
+  },
+
+  audit: {
+    permission: 'view_audit_logs',
+    list: ({ db }) => rows(db.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(500)),
+  },
+};
+
+async function authenticate(req: Request, db: SupabaseClient): Promise<Staff> {
+  const token = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
+  if (!token) throw new HttpError(401, 'Sign in again');
+  const { data, error } = await db.auth.getUser(token);
+  if (error || !data.user) throw new HttpError(401, 'Sign in again');
+  const row = await rows(db.from('users').select('role, status').eq('id', data.user.id).maybeSingle());
+  const role = row && (row.status || 'active') === 'active' ? mapDatabaseRoleToStaffRole(row.role) : null;
+  if (!role) throw new HttpError(403, 'Not an active staff account');
+  return { id: data.user.id, email: data.user.email ?? '', role };
+}
+
+export async function handle(req: Request): Promise<Response> {
+  try {
+    const url = process.env.SUPABASE_URL;
+    const key = process.env.SUPABASE_SECRET_KEY;
+    if (!url || !key) throw new HttpError(503, 'The staff API is not configured (SUPABASE_URL / SUPABASE_SECRET_KEY)');
+    const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+
+    const staff = await authenticate(req, db);
+    const isPost = req.method === 'POST';
+    const body = isPost ? await req.json().catch(() => ({})) : {};
+    const name = isPost ? body.resource : new URL(req.url).searchParams.get('resource');
+    const resource = resources[name ?? ''];
+    const run = isPost ? resource?.update : resource?.list;
+    if (!resource || !run) throw new HttpError(404, 'Unknown resource');
+    if (!hasPermission(staff.role, resource.permission)) throw new HttpError(403, `Your role does not have ${resource.permission}`);
+
+    return json(200, await run({ db, staff, body }));
+  } catch (e) {
+    const status = e instanceof HttpError ? e.status : 500;
+    if (status === 500) console.error('[staff api]', e);
+    return json(status, { error: e instanceof Error ? e.message : 'Unexpected error' });
+  }
+}
+
+export const GET = handle;
+export const POST = handle;

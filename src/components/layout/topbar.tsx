@@ -70,12 +70,6 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, breadcrumbs = [
           <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-emerald-500 ring-2 ring-[#090d12]" />
         </a>
 
-        {/* System Health Quick Badge */}
-        <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[10px] font-mono text-emerald-400">
-          <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
-          <span>SYSTEM 100% HEALTHY</span>
-        </div>
-
         {/* Staff User Avatar */}
         <div className="flex items-center gap-2 pl-2 border-l border-zinc-800">
           <div className="size-8 rounded-lg bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-xs font-bold text-emerald-400">

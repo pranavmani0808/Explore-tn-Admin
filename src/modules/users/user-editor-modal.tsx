@@ -180,7 +180,7 @@ export const UserEditorModal: React.FC<UserEditorModalProps> = ({
                 <Lock className="absolute left-3.5 top-2.5 size-4 text-zinc-500" />
                 <input
                   type="password"
-                  placeholder="Min 6 characters (e.g. StaffSecure@2026)"
+                  placeholder="At least 8 characters"
                   value={formData.password}
                   onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                   className="w-full h-10 pl-10 pr-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500"
