@@ -15,6 +15,7 @@ import { SuggestionsPage } from '@/modules/suggestions/suggestions-page';
 import { MapIntelligencePage } from '@/modules/map-intelligence/map-intelligence-page';
 import { CategoriesPage } from '@/modules/categories/categories-page';
 import { RoutesPage } from '@/modules/routes/routes-page';
+import { AlertsPage } from '@/modules/alerts/alerts-page';
 import { ActivitiesPage } from '@/modules/activities/activities-page';
 import { EventsPage } from '@/modules/events/events-page';
 import { AIPlannerPage } from '@/modules/ai/ai-planner-page';
@@ -118,6 +119,14 @@ export function App() {
             element={
               <ProtectedRoute requiredPermission="manage_routes" breadcrumbs={['Discovery', 'Routes & Road Trips']}>
                 <RoutesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/alerts"
+            element={
+              <ProtectedRoute requiredPermission="manage_places" breadcrumbs={['Discovery', 'Road & Safety Alerts']}>
+                <AlertsPage />
               </ProtectedRoute>
             }
           />

@@ -96,6 +96,9 @@ async function eventRegistry(db: SupabaseClient) {
   return { id: row.id as string, data };
 }
 
+const ALERT_TYPES = ['weather', 'flood', 'landslide', 'road', 'fire', 'other'];
+const ALERT_SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
+
 const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) => Promise<unknown>; update?: (c: Ctx) => Promise<unknown> }> = {
   stats: {
     permission: 'view_dashboard',
@@ -233,7 +236,7 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
     list: async ({ db }) => {
       const perTable = await Promise.all(
         PLACE_TABLES.map(async (t) =>
-          (await rows(db.from(t).select('id, name, slug, category, image_url, is_verified').order('name'))).map((r: any) => ({ ...r, district: t.slice('places_'.length) })),
+          (await rows(db.from(t).select('id, name, slug, category, sub_category, description, address, latitude, longitude, rating, entry_fee, timings, best_season, image_url, is_verified').order('name'))).map((r: any) => ({ ...r, district: t.slice('places_'.length) })),
         ),
       );
       return perTable.flat();
@@ -242,10 +245,51 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
       const { db, body } = ctx;
       const table = `places_${body.district}`;
       need(PLACE_TABLES.includes(table), 'Unknown district');
+      const cols = 'id, name, slug, category, sub_category, description, address, latitude, longitude, rating, entry_fee, timings, best_season, image_url, is_verified';
+
+      if (body.action === 'delete') {
+        need(body.id, 'id is required');
+        const gone = await rows(db.from(table).delete().eq('id', body.id).select('id, name').single());
+        await audit(ctx, 'PLACE_DELETED', 'place', gone.id, gone.name, { district: body.district });
+        return { ...gone, district: body.district };
+      }
+
+      if (body.action === 'save') {
+        const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+        const num = (v: unknown) => (v === '' || v == null ? null : Number(v));
+        const place = {
+          name: text(body.name),
+          slug: text(body.slug) ?? String(body.name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+          category: text(body.category) ?? 'other',
+          sub_category: text(body.sub_category),
+          description: text(body.description),
+          address: text(body.address),
+          latitude: num(body.latitude),
+          longitude: num(body.longitude),
+          rating: num(body.rating) ?? 0,
+          entry_fee: text(body.entry_fee) ?? 'Free',
+          timings: text(body.timings),
+          best_season: text(body.best_season),
+          image_url: text(body.image_url),
+          is_verified: Boolean(body.is_verified),
+          updated_at: new Date().toISOString(),
+        };
+        need(place.name, 'Name is required');
+        need(place.rating >= 0 && place.rating <= 5, 'Rating must be between 0 and 5');
+        need(!place.image_url || /^https:\/\/\S+$/.test(place.image_url), 'The image must be an https:// link');
+        need([place.latitude, place.longitude].every((n) => n === null || Number.isFinite(n)), 'Latitude and longitude must be numbers');
+        const saved = body.id
+          ? await rows(db.from(table).update(place).eq('id', body.id).select(cols).single())
+          : await rows(db.from(table).insert(place).select(cols).single());
+        await audit(ctx, body.id ? 'PLACE_UPDATED' : 'PLACE_CREATED', 'place', saved.id, saved.name, { district: body.district });
+        return { ...saved, district: body.district };
+      }
+
+      // Default: set or clear just the photo (Media > Place photos).
       need(body.id, 'id is required');
       const image = body.image_url ? String(body.image_url).trim() : null;
       need(!image || /^https:\/\/[^\s]+$/.test(image), 'The image must be an https:// link');
-      const updated = await rows(db.from(table).update({ image_url: image, updated_at: new Date().toISOString() }).eq('id', body.id).select('id, name, slug, category, image_url, is_verified').single());
+      const updated = await rows(db.from(table).update({ image_url: image, updated_at: new Date().toISOString() }).eq('id', body.id).select(cols).single());
       await audit(ctx, image ? 'PLACE_IMAGE_SET' : 'PLACE_IMAGE_REMOVED', 'place', body.id, updated.name, { district: body.district, image_url: image });
       return { ...updated, district: body.district };
     },
@@ -317,6 +361,40 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
       await rows(db.from('place_suggestions').update({ description: JSON.stringify(data) }).eq('id', id).select('id'));
       await audit(ctx, action, 'event', target.id, target.title ?? target.id, {});
       return data;
+    },
+  },
+
+  // Road and safety alerts (safety_alerts). The public site shows the active ones.
+  alerts: {
+    permission: 'manage_places',
+    list: ({ db }) => rows(db.from('safety_alerts').select('*').order('created_at', { ascending: false })),
+    update: async (ctx) => {
+      const { db, body } = ctx;
+      if (body.action === 'delete') {
+        need(body.id, 'id is required');
+        const gone = await rows(db.from('safety_alerts').delete().eq('id', body.id).select('id, title').single());
+        await audit(ctx, 'ALERT_DELETED', 'safety_alert', gone.id, gone.title, {});
+        return gone;
+      }
+      const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+      const num = (v: unknown) => (v === '' || v == null ? null : Number(v));
+      const alert = {
+        title: text(body.title),
+        district: text(body.district),
+        description: text(body.description),
+        alert_type: ALERT_TYPES.includes(body.alert_type) ? body.alert_type : 'road',
+        severity: ALERT_SEVERITIES.includes(body.severity) ? body.severity : 'LOW',
+        latitude: num(body.latitude),
+        longitude: num(body.longitude),
+        active: body.active !== false,
+        expires_at: text(body.expires_at),
+      };
+      need(alert.title && alert.district, 'Title and district are required');
+      const saved = body.id
+        ? await rows(db.from('safety_alerts').update(alert).eq('id', body.id).select('*').single())
+        : await rows(db.from('safety_alerts').insert(alert).select('*').single());
+      await audit(ctx, body.id ? 'ALERT_UPDATED' : 'ALERT_CREATED', 'safety_alert', saved.id, saved.title, { active: saved.active, severity: saved.severity });
+      return saved;
     },
   },
 
