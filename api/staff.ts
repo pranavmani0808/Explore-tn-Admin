@@ -215,6 +215,30 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
     },
   },
 
+  // Places shown on the public district pages (places_<district> tables). Staff set or clear each photo.
+  places: {
+    permission: 'manage_places',
+    list: async ({ db }) => {
+      const perTable = await Promise.all(
+        PLACE_TABLES.map(async (t) =>
+          (await rows(db.from(t).select('id, name, slug, category, image_url, is_verified').order('name'))).map((r: any) => ({ ...r, district: t.slice('places_'.length) })),
+        ),
+      );
+      return perTable.flat();
+    },
+    update: async (ctx) => {
+      const { db, body } = ctx;
+      const table = `places_${body.district}`;
+      need(PLACE_TABLES.includes(table), 'Unknown district');
+      need(body.id, 'id is required');
+      const image = body.image_url ? String(body.image_url).trim() : null;
+      need(!image || /^https:\/\/[^\s]+$/.test(image), 'The image must be an https:// link');
+      const updated = await rows(db.from(table).update({ image_url: image, updated_at: new Date().toISOString() }).eq('id', body.id).select('id, name, slug, category, image_url, is_verified').single());
+      await audit(ctx, image ? 'PLACE_IMAGE_SET' : 'PLACE_IMAGE_REMOVED', 'place', body.id, updated.name, { district: body.district, image_url: image });
+      return { ...updated, district: body.district };
+    },
+  },
+
   audit: {
     permission: 'view_audit_logs',
     list: ({ db }) => rows(db.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(500)),
