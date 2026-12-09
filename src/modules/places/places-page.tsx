@@ -8,22 +8,23 @@ import { PlaceEditorModal } from './place-editor-modal';
 
 export const PlacesPage: React.FC = () => {
   const [places, setPlaces] = useState<any[]>(() => {
-    return (CANONICAL_PLACES || []).slice(0, 150).map((p: any, idx: number) => ({
+    const title = (v: string) => v.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+    return (CANONICAL_PLACES || []).map((p: any, idx: number) => ({
       id: p.id || `pl-${idx}`,
-      name: p.name || `Place ${idx}`,
+      name: p.name || p.canonicalName || `Place ${idx}`,
       tamilName: p.tamilName || '',
       district: p.district || 'Tamil Nadu',
-      category: p.category || 'Historical',
-      coordinates: `${p.lat?.toFixed(4) || '10.0000'}, ${p.lng?.toFixed(4) || '78.0000'}`,
-      lat: p.lat || 10.0,
-      lng: p.lng || 78.0,
+      category: title(String(p.primaryCategory || p.categories?.[0] || 'other')),
+      coordinates: Number.isFinite(p.latitude) ? `${p.latitude.toFixed(4)}, ${p.longitude.toFixed(4)}` : '—',
+      lat: p.latitude,
+      lng: p.longitude,
       description: p.description || '',
-      timings: p.timings || '06:00 AM – 08:30 PM',
-      entryFee: p.entryFee || 'Free',
-      heroImage: p.heroImage || p.imageUrl || '',
+      timings: p.timings || '',
+      entryFee: p.entryFee || '',
+      heroImage: p.image || '',
       status: 'PUBLISHED',
-      verification: 'VERIFIED',
-      updatedAt: '2026-10-06',
+      verification: p.verificationStatus || (p.verified ? 'VERIFIED' : 'UNVERIFIED'),
+      updatedAt: (p.lastVerifiedAt || '').split('T')[0],
     }));
   });
 
@@ -37,31 +38,14 @@ export const PlacesPage: React.FC = () => {
   const [editingPlace, setEditingPlace] = useState<any | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
 
-  const categories = [
-    'ALL',
-    'Temples',
-    'Waterfalls',
-    'Beaches',
-    'Hills',
-    'Trekking',
-    'Forests',
-    'Lakes',
-    'Forts',
-    'Historical',
-    'Wildlife',
-    'Adventure',
-    'Viewpoints',
-    'Caves',
-    'Museums',
-    'Other',
-  ];
+  const categories = useMemo(() => ['ALL', ...Array.from(new Set(places.map((p) => p.category))).sort()], [places]);
 
   const filtered = useMemo(() => {
     return places.filter((p) => {
       const matchSearch =
         p.name.toLowerCase().includes(search.toLowerCase()) ||
         p.district.toLowerCase().includes(search.toLowerCase());
-      const matchCat = categoryFilter === 'ALL' || p.category.toLowerCase().includes(categoryFilter.toLowerCase());
+      const matchCat = categoryFilter === 'ALL' || p.category === categoryFilter;
       return matchSearch && matchCat;
     });
   }, [places, search, categoryFilter]);
@@ -111,8 +95,8 @@ export const PlacesPage: React.FC = () => {
       header: 'Hours & Fee',
       render: (p) => (
         <div>
-          <p className="font-mono text-[11px] text-zinc-300">{p.timings || '06:00 AM – 08:00 PM'}</p>
-          <p className="font-mono text-[10px] text-emerald-400">{p.entryFee || 'Free'}</p>
+          <p className="font-mono text-[11px] text-zinc-300">{p.timings || '—'}</p>
+          {p.entryFee && <p className="font-mono text-[10px] text-emerald-400">{p.entryFee}</p>}
         </div>
       ),
     },
@@ -130,7 +114,7 @@ export const PlacesPage: React.FC = () => {
       header: 'Verification',
       render: (p) => (
         <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-teal-500/10 text-teal-400">
-          {p.verification}
+          {String(p.verification).replace(/_/g, ' ')}
         </span>
       ),
     },
@@ -202,6 +186,11 @@ export const PlacesPage: React.FC = () => {
         </div>
       </div>
 
+      <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs">
+        This catalog is the place list bundled with the app. Adding, editing or archiving here only changes this browser tab
+        and is lost on reload; nothing reaches the public site yet.
+      </div>
+
       <DataTable
         columns={columns}
         data={paged}
@@ -231,7 +220,7 @@ export const PlacesPage: React.FC = () => {
       <ConfirmModal
         isOpen={Boolean(deleteTarget)}
         title={`Archive Place: ${deleteTarget?.name}`}
-        description="Are you sure you want to archive this place? It will be removed from the public website while retained safely in the ExploreTN backup logs."
+        description="Hide this place from the list in this tab? This is a preview only: it does not change the public website."
         onConfirm={() => {
           setPlaces((prev) => prev.filter((p) => p.id !== deleteTarget.id));
           setDeleteTarget(null);
