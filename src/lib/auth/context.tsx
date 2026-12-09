@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { StaffUser } from '@/types/staff';
+import type { User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase/client';
 import { mapDatabaseRoleToStaffRole } from '@/lib/permissions/rbac';
 
@@ -8,6 +9,32 @@ interface AuthContextType {
   loading: boolean;
   logout: () => Promise<void>;
   setUser: (user: StaffUser | null) => void;
+}
+
+/**
+ * Builds the staff profile for a signed-in Supabase user, or returns null when the
+ * account has no active staff role in public.users (RLS lets a user read only their own row).
+ */
+export async function loadStaffUser(authUser: User): Promise<StaffUser | null> {
+  const { data: dbUser } = await supabase
+    .from('users')
+    .select('id, name, email, role, status')
+    .eq('id', authUser.id)
+    .maybeSingle();
+
+  if (!dbUser || (dbUser.status || 'active').toLowerCase() !== 'active') return null;
+  const role = mapDatabaseRoleToStaffRole(dbUser.role);
+  if (!role) return null;
+
+  const email = authUser.email || dbUser.email;
+  return {
+    id: authUser.id,
+    name: dbUser.name || authUser.user_metadata?.full_name || email.split('@')[0],
+    email,
+    role,
+    status: 'active',
+    department: role.replace(/_/g, ' '),
+  };
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -30,33 +57,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return;
         }
 
-        const email = session.user.email || '';
-        // Fetch role from users table in Supabase
-        const { data: dbUser } = await supabase
-          .from('users')
-          .select('id, name, email, role, status')
-          .eq('email', email)
-          .maybeSingle();
-
-        const staffRole = mapDatabaseRoleToStaffRole(dbUser?.role || '', email);
-
-        if (!staffRole) {
-          // User authenticated in Supabase but lacks staff authorization
+        const staffUser = await loadStaffUser(session.user);
+        if (!staffUser) {
+          // Signed in to Supabase but not an active staff account
           await supabase.auth.signOut();
           setUser(null);
           localStorage.removeItem('exploretn_staff_user');
-          setLoading(false);
           return;
         }
-
-        const staffUser: StaffUser = {
-          id: session.user.id,
-          name: dbUser?.name || session.user.user_metadata?.full_name || email.split('@')[0],
-          email: email,
-          role: staffRole,
-          status: 'active',
-          department: staffRole.replace('_', ' '),
-        };
 
         setUser(staffUser);
         localStorage.setItem('exploretn_staff_user', JSON.stringify(staffUser));

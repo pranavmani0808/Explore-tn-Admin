@@ -132,16 +132,9 @@ export function hasPermission(role: StaffRole, permission: StaffPermission): boo
   return ROLE_PERMISSIONS[role]?.includes(permission) ?? false;
 }
 
-export function mapDatabaseRoleToStaffRole(dbRole: string, email: string): StaffRole | null {
-  const normEmail = email.trim().toLowerCase();
-  
-  // Explicit Super Admin accounts
-  if (normEmail === 'admin@exploretn.com' || normEmail === 'admin@explorertn.com') {
-    return 'SUPER_ADMIN';
-  }
-
-  const role = dbRole?.toUpperCase();
-  switch (role) {
+// The staff role comes only from public.users.role. No email or domain grants access by itself.
+export function mapDatabaseRoleToStaffRole(dbRole: string): StaffRole | null {
+  switch (dbRole?.toUpperCase()) {
     case 'SUPER_ADMIN':
       return 'SUPER_ADMIN';
     case 'ADMIN':
@@ -165,10 +158,6 @@ export function mapDatabaseRoleToStaffRole(dbRole: string, email: string): Staff
     case 'SYSTEM_ADMIN':
       return 'SYSTEM_ADMIN';
     default:
-      // Domain-based staff assignment if email belongs to internal domain
-      if (normEmail.endsWith('@exploretn.com') || normEmail.endsWith('@explorertn.com')) {
-        return 'ADMIN';
-      }
-      return null; // Normal public traveler or unauthorized user
+      return null; // traveler, organizer or unknown role
   }
 }
