@@ -239,6 +239,40 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
     },
   },
 
+  // Curated road trips (road_routes). One POST does create, edit or delete.
+  routes: {
+    permission: 'manage_routes',
+    list: ({ db }) => rows(db.from('road_routes').select('*').order('created_at')),
+    update: async (ctx) => {
+      const { db, body } = ctx;
+      if (body.action === 'delete') {
+        need(body.id, 'id is required');
+        const gone = await rows(db.from('road_routes').delete().eq('id', body.id).select('id, title').single());
+        await audit(ctx, 'ROUTE_DELETED', 'road_route', gone.id, gone.title, {});
+        return gone;
+      }
+      const clean = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+      const route = {
+        title: clean(body.title),
+        origin: clean(body.origin),
+        destination: clean(body.destination),
+        distance_km: body.distance_km === '' || body.distance_km == null ? null : Number(body.distance_km),
+        duration: clean(body.duration),
+        description: clean(body.description),
+        stops: Array.isArray(body.stops) ? body.stops.map(clean).filter(Boolean) : [],
+        status: body.status === 'published' ? 'published' : 'draft',
+        updated_at: new Date().toISOString(),
+      };
+      need(route.title && route.origin && route.destination, 'Title, start and end are required');
+      need(route.distance_km === null || route.distance_km > 0, 'Distance must be a positive number');
+      const saved = body.id
+        ? await rows(db.from('road_routes').update(route).eq('id', body.id).select('*').single())
+        : await rows(db.from('road_routes').insert(route).select('*').single());
+      await audit(ctx, body.id ? 'ROUTE_UPDATED' : 'ROUTE_CREATED', 'road_route', saved.id, saved.title, { status: saved.status });
+      return saved;
+    },
+  },
+
   audit: {
     permission: 'view_audit_logs',
     list: ({ db }) => rows(db.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(500)),
