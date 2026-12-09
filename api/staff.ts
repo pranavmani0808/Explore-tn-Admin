@@ -84,6 +84,18 @@ async function audit(ctx: Ctx, action: string, entityType: string, entityId: str
 }
 
 // resource -> permission and handlers. GET lists, POST changes one record.
+async function eventRegistry(db: SupabaseClient) {
+  const row = await rows(db.from('place_suggestions').select('id, description').eq('category', EVENT_REGISTRY).maybeSingle());
+  need(row, 'The event registry row is missing');
+  let data: any = {};
+  try {
+    data = JSON.parse(row.description || '{}');
+  } catch {
+    throw new HttpError(500, 'The event registry is not valid JSON; refusing to overwrite it');
+  }
+  return { id: row.id as string, data };
+}
+
 const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) => Promise<unknown>; update?: (c: Ctx) => Promise<unknown> }> = {
   stats: {
     permission: 'view_dashboard',
@@ -270,6 +282,41 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
         : await rows(db.from('road_routes').insert(route).select('*').single());
       await audit(ctx, body.id ? 'ROUTE_UPDATED' : 'ROUTE_CREATED', 'road_route', saved.id, saved.title, { status: saved.status });
       return saved;
+    },
+  },
+
+  // Events: the public site merges its built-in events with the registry row in place_suggestions
+  // ({ events: added or edited events, deletedIds: hidden ones }). Staff edit that row.
+  events: {
+    permission: 'manage_events',
+    list: async ({ db }) => (await eventRegistry(db)).data,
+    update: async (ctx) => {
+      const { db, body } = ctx;
+      const { id, data } = await eventRegistry(db);
+      const events: any[] = Array.isArray(data.events) ? data.events : [];
+      const deletedIds: string[] = Array.isArray(data.deletedIds) ? data.deletedIds : [];
+      let action: string;
+      let target: any;
+      if (body.action === 'delete') {
+        need(body.id, 'id is required');
+        target = events.find((e) => e.id === body.id) ?? { id: body.id, title: body.title };
+        data.events = events.filter((e) => e.id !== body.id);
+        data.deletedIds = [...new Set([...deletedIds, body.id])];
+        action = 'EVENT_DELETED';
+      } else {
+        const ev = body.event;
+        need(ev && typeof ev === 'object' && ev.id && ev.slug, 'event with id and slug is required');
+        need(String(ev.title ?? '').trim() && ev.startDate && ev.district, 'Title, start date and district are required');
+        target = ev;
+        data.events = [ev, ...events.filter((e) => e.id !== ev.id)];
+        // Editing a built-in event saves a copy under a new id and hides the original.
+        data.deletedIds = body.replacesId ? [...new Set([...deletedIds, body.replacesId])] : deletedIds;
+        action = events.some((e) => e.id === ev.id) || body.replacesId ? 'EVENT_UPDATED' : 'EVENT_CREATED';
+      }
+      data.lastSyncedAt = new Date().toISOString();
+      await rows(db.from('place_suggestions').update({ description: JSON.stringify(data) }).eq('id', id).select('id'));
+      await audit(ctx, action, 'event', target.id, target.title ?? target.id, {});
+      return data;
     },
   },
 
