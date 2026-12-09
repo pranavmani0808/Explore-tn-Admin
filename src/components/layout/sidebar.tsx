@@ -30,8 +30,7 @@ import {
   LogOut,
   ChevronRight,
   ExternalLink,
-  ChevronDown
-} from 'lucide-react';
+  ChevronDown, TriangleAlert } from 'lucide-react';
 import { useAuth } from '@/lib/auth/context';
 import { hasPermission } from '@/lib/permissions/rbac';
 import { StaffPermission } from '@/types/staff';
@@ -79,6 +78,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onCloseMobile }) => {
         { name: 'Map Intelligence & Bounds', path: '/map-intelligence', icon: Map, permission: 'manage_map_intelligence' },
         { name: 'Categories & Taxonomy', path: '/categories', icon: Tag, permission: 'manage_categories' },
         { name: 'Routes & Road Trips', path: '/routes', icon: Compass, permission: 'manage_routes' },
+        { name: 'Road & Safety Alerts', path: '/alerts', icon: TriangleAlert, permission: 'manage_places' },
       ],
     },
     {
@@ -192,6 +192,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onCloseMobile }) => {
                     <NavLink
                       key={item.path}
                       to={item.path}
+                      end
                       onClick={onCloseMobile}
                       className={({ isActive }) =>
                         `flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all group ${
