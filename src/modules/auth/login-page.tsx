@@ -2,8 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Compass, Lock, Mail, ShieldAlert, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
-import { mapDatabaseRoleToStaffRole } from '@/lib/permissions/rbac';
-import { useAuth } from '@/lib/auth/context';
+import { useAuth, loadStaffUser } from '@/lib/auth/context';
 import { Button } from '@/components/ui/button';
 
 export const LoginPage: React.FC = () => {
@@ -35,33 +34,17 @@ export const LoginPage: React.FC = () => {
         return;
       }
 
-      // Check user role in public.users table
-      const { data: dbUser } = await supabase
-        .from('users')
-        .select('id, name, email, role, status')
-        .eq('email', normEmail)
-        .maybeSingle();
+      const staffUser = await loadStaffUser(authData.user);
 
-      const staffRole = mapDatabaseRoleToStaffRole(dbUser?.role || '', normEmail);
-
-      if (!staffRole) {
-        // Sign out unauthorized public account immediately
+      if (!staffUser) {
+        // Sign out a non-staff or suspended account immediately
         await supabase.auth.signOut();
         setError(
-          'Access Denied: This account is not an authorized ExploreTN Staff or Administrator profile. Public travelers and event organizers must use their respective portals.'
+          'Access Denied: This account is not an active ExploreTN staff account. Travelers and event organizers must use their own portals.'
         );
         setLoading(false);
         return;
       }
-
-      const staffUser = {
-        id: authData.user.id,
-        name: dbUser?.name || authData.user.user_metadata?.full_name || normEmail.split('@')[0],
-        email: normEmail,
-        role: staffRole,
-        status: 'active' as const,
-        department: staffRole.replace('_', ' '),
-      };
 
       setUser(staffUser);
       localStorage.setItem('exploretn_staff_user', JSON.stringify(staffUser));
@@ -80,7 +63,10 @@ export const LoginPage: React.FC = () => {
     }
     setLoading(true);
     try {
-      await supabase.auth.resetPasswordForEmail(email.trim());
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/set-password`,
+      });
+      if (resetError) throw resetError;
       setForgotSent(true);
       setError(null);
     } catch (err: any) {

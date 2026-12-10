@@ -1,112 +1,84 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { DataTable, Column } from '@/components/tables/data-table';
-import { Button } from '@/components/ui/button';
-import { Sparkles, Check, X, Clock, Eye } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import { ConfirmModal } from '@/components/modals/confirm-modal';
+import { staffList, staffUpdate } from '@/lib/staff-api';
+
+const BADGE: Record<string, string> = {
+  pending: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
+  approved: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
+  rejected: 'bg-rose-500/10 text-rose-400 border-rose-500/20',
+};
 
 export const SuggestionsPage: React.FC = () => {
-  const [suggestions, setSuggestions] = useState([
-    {
-      id: 'sug-1',
-      submitterName: 'Ramesh K.',
-      submitterEmail: 'ramesh.trek@gmail.com',
-      placeName: 'Muthupet Mangrove Boardwalk',
-      district: 'Thiruvarur',
-      category: 'Forests & Wetlands',
-      description: 'Stunning wooden walkway through dense coastal lagoons. Needs official timing update.',
-      status: 'NEW',
-      submittedAt: '2026-10-06',
-    },
-    {
-      id: 'sug-2',
-      submitterName: 'Priya Sundar',
-      submitterEmail: 'priya.s@outlook.com',
-      placeName: 'Valparai Sholayar Dam Viewpoint',
-      district: 'Coimbatore',
-      category: 'Viewpoints',
-      description: 'Hidden sunset point near tea estates. Great for wildlife photographers.',
-      status: 'UNDER_REVIEW',
-      submittedAt: '2026-10-05',
-    },
-    {
-      id: 'sug-3',
-      submitterName: 'Karthik N.',
-      submitterEmail: 'karthik.moto@gmail.com',
-      placeName: 'Kolli Hills Masi Periyasamy Kovil Trail',
-      district: 'Namakkal',
-      category: 'Trekking',
-      description: 'Offbeat forest trail above Semmedu, pristine views of eastern ghats.',
-      status: 'NEW',
-      submittedAt: '2026-10-04',
-    },
-    {
-      id: 'sug-4',
-      submitterName: 'Ananya Rao',
-      submitterEmail: 'ananya.rao@gmail.com',
-      placeName: 'Vattakottai Beach Secret Cove',
-      district: 'Kanyakumari',
-      category: 'Beaches',
-      description: 'Black sand beach patch adjacent to the fort wall. Clean and scenic.',
-      status: 'NEW',
-      submittedAt: '2026-10-03',
-    },
-  ]);
+  const [suggestions, setSuggestions] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const [activeModal, setActiveModal] = useState<{ action: 'approved' | 'rejected'; item: any } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const pageSize = 10;
 
-  const [activeModal, setActiveModal] = useState<{ action: 'approve' | 'reject'; item: any } | null>(null);
+  useEffect(() => {
+    staffList<any[]>('suggestions')
+      .then(setSuggestions)
+      .catch((e) => setError(e.message))
+      .finally(() => setLoading(false));
+  }, []);
 
-  const handleAction = () => {
+  const filtered = useMemo(() => {
+    const q = search.toLowerCase();
+    return suggestions.filter((s) => [s.name, s.district, s.user_email].some((v) => (v || '').toLowerCase().includes(q)));
+  }, [suggestions, search]);
+
+  const handleAction = async () => {
     if (!activeModal) return;
-    const { action, item } = activeModal;
-    setSuggestions((prev) =>
-      prev.map((s) =>
-        s.id === item.id ? { ...s, status: action === 'approve' ? 'APPROVED' : 'REJECTED' } : s
-      )
-    );
-    setActiveModal(null);
+    setSaving(true);
+    try {
+      const saved = await staffUpdate('suggestions', { id: activeModal.item.id, status: activeModal.action });
+      setSuggestions((prev) => prev.map((s) => (s.id === saved.id ? saved : s)));
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+      setActiveModal(null);
+    }
   };
 
   const columns: Column<any>[] = [
     {
-      key: 'placeName',
+      key: 'name',
       header: 'Suggested Place',
       render: (s) => (
         <div>
-          <p className="font-bold text-white">{s.placeName}</p>
-          <p className="text-[10px] font-mono text-emerald-400">{s.district} · {s.category}</p>
+          <p className="font-bold text-white">{s.name}</p>
+          <p className="text-[10px] font-mono text-emerald-400">{[s.district, s.category].filter(Boolean).join(' · ')}</p>
+          {s.description && <p className="text-[11px] text-zinc-400 max-w-md truncate">{s.description}</p>}
         </div>
       ),
     },
     {
       key: 'submitter',
-      header: 'Scout / Contributor',
-      render: (s) => (
-        <div>
-          <p className="font-medium text-zinc-300">{s.submitterName}</p>
-          <p className="text-[10px] font-mono text-zinc-500">{s.submitterEmail}</p>
-        </div>
-      ),
+      header: 'Submitted By',
+      render: (s) => <p className="text-[11px] font-mono text-zinc-400">{s.user_email || 'Anonymous'}</p>,
     },
     {
       key: 'status',
       header: 'Status',
-      render: (s) => {
-        const badgeColors: Record<string, string> = {
-          NEW: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
-          UNDER_REVIEW: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
-          APPROVED: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
-          REJECTED: 'bg-rose-500/10 text-rose-400 border-rose-500/20',
-        };
-        return (
-          <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${badgeColors[s.status] || 'bg-zinc-800 text-zinc-300'}`}>
+      render: (s) => (
+        <div>
+          <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border uppercase ${BADGE[s.status] || 'bg-zinc-800 text-zinc-300'}`}>
             {s.status}
           </span>
-        );
-      },
+          {s.reviewed_by && <p className="text-[10px] font-mono text-zinc-500 mt-1">by {s.reviewed_by}</p>}
+        </div>
+      ),
     },
     {
-      key: 'submittedAt',
+      key: 'created_at',
       header: 'Date',
-      render: (s) => <span className="font-mono text-[11px] text-zinc-400">{s.submittedAt}</span>,
+      render: (s) => <span className="font-mono text-[11px] text-zinc-400">{(s.created_at || '').split('T')[0]}</span>,
     },
     {
       key: 'actions',
@@ -114,20 +86,20 @@ export const SuggestionsPage: React.FC = () => {
       className: 'text-right',
       render: (s) => (
         <div className="flex items-center justify-end gap-1.5">
-          {s.status !== 'APPROVED' && (
+          {s.status !== 'approved' && (
             <button
-              onClick={() => setActiveModal({ action: 'approve', item: s })}
+              onClick={() => setActiveModal({ action: 'approved', item: s })}
               className="p-1.5 rounded-lg text-zinc-400 hover:text-emerald-400 hover:bg-emerald-500/10 transition-colors cursor-pointer"
-              title="Approve & Promote to Database"
+              title="Approve"
             >
               <Check className="size-3.5" />
             </button>
           )}
-          {s.status !== 'REJECTED' && (
+          {s.status !== 'rejected' && (
             <button
-              onClick={() => setActiveModal({ action: 'reject', item: s })}
+              onClick={() => setActiveModal({ action: 'rejected', item: s })}
               className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
-              title="Reject Submission"
+              title="Reject"
             >
               <X className="size-3.5" />
             </button>
@@ -140,31 +112,39 @@ export const SuggestionsPage: React.FC = () => {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">Place Suggestions & Scout Reviews</h1>
-        <p className="text-xs text-zinc-400 font-mono mt-1">
-          Review community-submitted places, hidden viewpoints, and verify geospatial accuracy before ingestion.
-        </p>
+        <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">Place Suggestions</h1>
+        <p className="text-xs text-zinc-400 font-mono mt-1">Places travelers suggested on the main site. Approve or reject each one.</p>
       </div>
+
+      {error && <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs">{error}</div>}
 
       <DataTable
         columns={columns}
-        data={suggestions}
-        totalCount={suggestions.length}
-        currentPage={1}
-        pageSize={10}
-        onPageChange={() => {}}
+        data={filtered.slice((page - 1) * pageSize, page * pageSize)}
+        totalCount={filtered.length}
+        currentPage={page}
+        pageSize={pageSize}
+        loading={loading}
+        onPageChange={setPage}
+        onSearch={(q) => {
+          setSearch(q);
+          setPage(1);
+        }}
+        searchPlaceholder="Search by place, district or email..."
+        emptyMessage="No place suggestions yet."
       />
 
       <ConfirmModal
         isOpen={Boolean(activeModal)}
-        title={activeModal?.action === 'approve' ? 'Approve Place Submission' : 'Reject Place Submission'}
+        title={activeModal?.action === 'approved' ? 'Approve suggestion' : 'Reject suggestion'}
         description={
-          activeModal?.action === 'approve'
-            ? `Are you sure you want to approve "${activeModal?.item.placeName}"? It will be marked verified and staged for the canonical catalog.`
-            : `Are you sure you want to reject this place submission?`
+          activeModal?.action === 'approved'
+            ? `Mark "${activeModal?.item.name}" as approved? This records the decision; adding the place to the public catalog is still a separate step.`
+            : `Reject "${activeModal?.item.name}"?`
         }
-        variant={activeModal?.action === 'approve' ? 'primary' : 'danger'}
-        confirmLabel={activeModal?.action === 'approve' ? 'Approve & Stage' : 'Reject Submission'}
+        variant={activeModal?.action === 'approved' ? 'primary' : 'danger'}
+        confirmLabel={activeModal?.action === 'approved' ? 'Approve' : 'Reject'}
+        loading={saving}
         onConfirm={handleAction}
         onCancel={() => setActiveModal(null)}
       />

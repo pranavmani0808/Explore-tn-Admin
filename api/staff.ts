@@ -1,0 +1,525 @@
+// Staff API: the only place that holds SUPABASE_SECRET_KEY. Every request must carry the
+// signed-in staff member's Supabase access token; the role and permission are checked here,
+// on the server, before the secret-key client touches the database.
+import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
+import { hasPermission, mapDatabaseRoleToStaffRole } from '../src/lib/permissions/rbac.js';
+import { EXPLORE_TN_EVENTS } from '../src/lib/events-data.js';
+import type { StaffPermission, StaffRole } from '../src/types/staff';
+
+type Staff = { id: string; email: string; role: StaffRole };
+type Ctx = { db: SupabaseClient; staff: Staff; body: any };
+
+const json = (status: number, data: unknown) =>
+  new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+
+class HttpError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+// The Events app stores its event registry as one row of place_suggestions; it is not a traveler suggestion.
+const EVENT_REGISTRY = 'GLOBAL_EVENT_REGISTRY';
+const EVENT_HOST = 'event_host'; // must match the Events host portal and the place_suggestions update rule
+const STAFF_ROLES = new Set(['super_admin', 'admin', 'content_manager', 'event_moderator', 'community_moderator', 'organizer_manager', 'ai_admin', 'analyst', 'support_agent', 'system_admin']);
+const TRAVELER_ROLES = new Set(['explorer', 'scout', 'organizer']);
+const ACCOUNT_STATUSES = new Set(['active', 'suspended', 'pending']);
+const PLACE_TABLES = ['ariyalur', 'chengalpattu', 'chennai', 'coimbatore', 'cuddalore', 'dharmapuri', 'dindigul', 'erode', 'kallakurichi', 'kancheepuram', 'karur', 'krishnagiri', 'madurai', 'mayiladuthurai', 'nagapattinam', 'namakkal', 'nilgiris', 'perambalur', 'pudukkottai', 'ramanathapuram', 'ranipet', 'salem', 'sivaganga', 'tenkasi', 'thanjavur', 'theni', 'tiruchirappalli', 'tirunelveli', 'tirupattur', 'tiruppur', 'tiruvannamalai', 'tiruvarur', 'thoothukudi', 'vellore', 'viluppuram', 'virudhunagar', 'kanniyakumari', 'tiruvallur'].map((d) => `places_${d}`);
+
+const need = (cond: unknown, message: string) => {
+  if (!cond) throw new HttpError(400, message);
+};
+const pick = (body: any, keys: string[]) => Object.fromEntries(keys.filter((k) => body?.[k] !== undefined).map((k) => [k, body[k]]));
+const rows = async (q: PromiseLike<{ data: any; error: any }>) => {
+  const { data, error } = await q;
+  if (error) throw new HttpError(500, error.message);
+  return data;
+};
+const count = async (db: SupabaseClient, table: string, filter?: [string, string]) => {
+  let q = db.from(table).select('*', { count: 'exact', head: true });
+  if (filter) q = q.eq(filter[0], filter[1]);
+  const { count: n } = await q;
+  return n ?? 0;
+};
+
+// Main-site travelers sign in with Clerk, so many never get a public.users row.
+// shortcut: reads up to 2,000 Clerk users; page further when the site grows past that.
+type ClerkUser = { id: string; email: string; name: string; created_at: string; last_sign_in_at: string | null };
+async function clerkUsers(): Promise<ClerkUser[] | null> {
+  const key = process.env.CLERK_SECRET_KEY;
+  if (!key) return null;
+  const out: ClerkUser[] = [];
+  for (let offset = 0; offset < 2000; offset += 500) {
+    const res = await fetch(`https://api.clerk.com/v1/users?limit=500&offset=${offset}&order_by=-created_at`, { headers: { authorization: `Bearer ${key}` } });
+    if (!res.ok) throw new HttpError(502, `Clerk returned ${res.status} when listing main-site accounts`);
+    const page: any[] = await res.json();
+    for (const u of page) {
+      const primary = u.email_addresses?.find((e: any) => e.id === u.primary_email_address_id) ?? u.email_addresses?.[0];
+      out.push({
+        id: u.id,
+        email: (primary?.email_address ?? '').toLowerCase(),
+        name: [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || '',
+        created_at: new Date(u.created_at).toISOString(),
+        last_sign_in_at: u.last_sign_in_at ? new Date(u.last_sign_in_at).toISOString() : null,
+      });
+    }
+    if (page.length < 500) break;
+  }
+  return out;
+}
+
+async function clerkUser(id: string): Promise<ClerkUser | null> {
+  return (await clerkUsers())?.find((u) => u.id === id) ?? null;
+}
+
+// Permanently removes an account everywhere the Users page reads it from: the public.users row (its profile,
+// stats, visits, trips and reviews go with it), the Supabase login, and the main-site (Clerk) account.
+async function deleteAccount(ctx: Ctx) {
+  const { db, staff, body } = ctx;
+  const id = String(body.id);
+  const row = await rows(db.from('users').select('email, role').eq('id', id).maybeSingle());
+  const email: string | undefined = row?.email ?? (id.startsWith('user_') ? (await clerkUser(id))?.email : undefined);
+  if (!email) throw new HttpError(404, 'User not found');
+  if (row && STAFF_ROLES.has(row.role) && !hasPermission(staff.role, 'manage_rbac')) throw new HttpError(403, 'Only a Super Admin can delete staff accounts');
+
+  const clerk = (await clerkUsers())?.find((c) => c.id === id || c.email === email.toLowerCase());
+  if (clerk) {
+    const res = await fetch(`https://api.clerk.com/v1/users/${clerk.id}`, { method: 'DELETE', headers: { authorization: `Bearer ${process.env.CLERK_SECRET_KEY}` } });
+    if (!res.ok && res.status !== 404) throw new HttpError(502, `Clerk returned ${res.status} when deleting the main-site account`);
+  }
+  if (!id.startsWith('user_')) {
+    const { error } = await db.auth.admin.deleteUser(id);
+    if (error && error.status !== 404) throw new HttpError(400, error.message);
+  }
+  if (row) await rows(db.from('users').delete().eq('id', id).select('id'));
+  await audit(ctx, 'USER_DELETED', 'user', id, email, { role: row?.role ?? 'explorer' });
+  return { id, deleted: true };
+}
+
+async function audit(ctx: Ctx, action: string, entityType: string, entityId: string, entityName: string, details: unknown) {
+  await ctx.db.from('audit_logs').insert({
+    actor_id: ctx.staff.id,
+    performed_by: ctx.staff.email,
+    role: ctx.staff.role,
+    action,
+    entity_type: entityType,
+    entity_id: entityId,
+    entity_name: entityName,
+    details: JSON.stringify(details),
+  });
+}
+
+// resource -> permission and handlers. GET lists, POST changes one record.
+async function eventRegistry(db: SupabaseClient) {
+  const row = await rows(db.from('place_suggestions').select('id, description').eq('category', EVENT_REGISTRY).maybeSingle());
+  need(row, 'The event registry row is missing');
+  let data: any = {};
+  try {
+    data = JSON.parse(row.description || '{}');
+  } catch {
+    throw new HttpError(500, 'The event registry is not valid JSON; refusing to overwrite it');
+  }
+  return { id: row.id as string, data };
+}
+
+const ALERT_TYPES = ['weather', 'flood', 'landslide', 'road', 'fire', 'other'];
+const ALERT_SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
+
+const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) => Promise<unknown>; update?: (c: Ctx) => Promise<unknown> }> = {
+  stats: {
+    permission: 'view_dashboard',
+    list: async ({ db }) => {
+      const [userRows, clerk, registry, suggestions, queries, reviews, trips, places] = await Promise.all([
+        rows(db.from('users').select('email, role')),
+        clerkUsers(),
+        eventRegistry(db),
+        db.from('place_suggestions').select('*', { count: 'exact', head: true }).eq('status', 'pending').neq('category', EVENT_REGISTRY).then(({ count: n, error }) => {
+          if (error) throw new HttpError(500, error.message);
+          return n ?? 0;
+        }),
+        count(db, 'user_queries', ['status', 'open']),
+        count(db, 'user_reviews', ['status', 'flagged']),
+        count(db, 'saved_trips'),
+        Promise.all(PLACE_TABLES.map((t) => count(db, t))).then((n) => n.reduce((a, b) => a + b, 0)),
+      ]);
+      // Same totals the Users and Events pages show: database rows plus main-site (Clerk) accounts, matched by
+      // email; registry events plus built-in events, minus the ones staff hid.
+      const users = new Set([...userRows.map((u: any) => String(u.email).toLowerCase()), ...(clerk ?? []).map((c) => c.email)]).size;
+      const staff = userRows.filter((u: any) => STAFF_ROLES.has((u.role || '').toLowerCase())).length;
+      const hidden = new Set<string>(registry.data.deletedIds ?? []);
+      const events = [...(registry.data.events ?? []), ...EXPLORE_TN_EVENTS].filter((e: any) => !hidden.has(e.id)).length;
+      return { users, staff, events, pendingSuggestions: suggestions, openQueries: queries, flaggedReviews: reviews, savedTrips: trips, places };
+    },
+  },
+
+  users: {
+    permission: 'manage_users',
+    // Every database row plus every main-site (Clerk) account, matched by email.
+    list: async ({ db }) => {
+      const [dbRows, clerk] = await Promise.all([rows(db.from('users').select('id, name, email, role, status, created_at')), clerkUsers()]);
+      const byEmail = new Map<string, any>(dbRows.map((r: any) => [r.email.toLowerCase(), { ...r, source: 'database', last_sign_in_at: null }]));
+      for (const c of clerk ?? []) {
+        const row = byEmail.get(c.email);
+        byEmail.set(c.email, row
+          ? { ...row, name: row.name || c.name, source: 'main site', clerk_id: c.id, last_sign_in_at: c.last_sign_in_at }
+          : { id: c.id, email: c.email, name: c.name || c.email.split('@')[0], role: 'explorer', status: 'active', created_at: c.created_at, source: 'main site', clerk_id: c.id, last_sign_in_at: c.last_sign_in_at });
+      }
+      const users = [...byEmail.values()].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+      return { users, mainSiteConnected: clerk !== null };
+    },
+    update: async (ctx) => {
+      const { db, staff, body } = ctx;
+      need(body.id, 'id is required');
+      need(body.id !== staff.id, 'You cannot change your own account here');
+      if (body.action === 'delete') return deleteAccount(ctx);
+      const patch = pick(body, ['name', 'role', 'status']);
+      if (patch.role) patch.role = String(patch.role).toLowerCase();
+      if (patch.status) patch.status = String(patch.status).toLowerCase();
+      need(!patch.role || STAFF_ROLES.has(patch.role) || TRAVELER_ROLES.has(patch.role), 'Unknown role');
+      need(!patch.status || ACCOUNT_STATUSES.has(patch.status), 'Unknown status');
+
+      let current = await rows(db.from('users').select('email, role').eq('id', body.id).maybeSingle());
+      if (!current) {
+        // A main-site account with no row yet: create it under the Clerk id, as the main site would.
+        const c = String(body.id).startsWith('user_') ? await clerkUser(body.id) : null;
+        if (!c) throw new HttpError(404, 'User not found');
+        await rows(db.from('users').insert({ id: c.id, email: c.email, name: c.name || c.email.split('@')[0], role: 'explorer', status: 'active' }));
+        current = { email: c.email, role: 'explorer' };
+      }
+      const touchesStaff = STAFF_ROLES.has(current.role) || (patch.role && STAFF_ROLES.has(patch.role));
+      if (touchesStaff && !hasPermission(staff.role, 'manage_rbac')) throw new HttpError(403, 'Only a Super Admin can change staff accounts');
+      if (body.password !== undefined) {
+        need(STAFF_ROLES.has(current.role), 'Passwords can only be set here for staff accounts');
+        need(String(body.password).length >= 8, 'The new password must be at least 8 characters');
+        const { error } = await db.auth.admin.updateUserById(body.id, { password: String(body.password) });
+        if (error) throw new HttpError(400, error.message);
+        await audit(ctx, 'STAFF_PASSWORD_CHANGED', 'user', body.id, current.email, {}); // never log the password
+      }
+
+      const updated = await rows(db.from('users').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', body.id).select('id, name, email, role, status, created_at').single());
+      await audit(ctx, 'USER_UPDATED', 'user', body.id, current.email, patch);
+      return updated;
+    },
+  },
+
+  // Creates a Supabase Auth login plus its public.users row, so the new staff member can sign in.
+  'staff-create': {
+    permission: 'manage_rbac',
+    update: async (ctx) => {
+      const { db, body } = ctx;
+      const email = String(body.email || '').trim().toLowerCase();
+      const role = String(body.role || '').toLowerCase();
+      need(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), 'A valid email is required');
+      need(String(body.password || '').length >= 8, 'The temporary password must be at least 8 characters');
+      need(STAFF_ROLES.has(role), 'Pick a staff role');
+      need(String(body.name || '').trim(), 'Name is required');
+
+      const { data, error } = await db.auth.admin.createUser({ email, password: body.password, email_confirm: true, user_metadata: { full_name: body.name } });
+      if (error) throw new HttpError(400, error.message);
+      const { error: rowError } = await db.from('users').insert({ id: data.user.id, email, name: String(body.name).trim(), role, status: 'active' });
+      if (rowError) {
+        await db.auth.admin.deleteUser(data.user.id); // don't leave a login with no staff row
+        throw new HttpError(400, rowError.message);
+      }
+      await audit(ctx, 'STAFF_CREATED', 'user', data.user.id, email, { role });
+      return { id: data.user.id, email, name: body.name, role, status: 'active', created_at: new Date().toISOString() };
+    },
+  },
+
+  // Event host logins for the separate Events host portal. Hosts are not staff: they get no
+  // public.users staff row, only app_metadata.role = 'event_host', which the database rules check.
+  // shortcut: lists up to 1,000 auth users; page further when accounts grow past that.
+  'event-hosts': {
+    permission: 'manage_users',
+    list: async ({ db }) => {
+      const { data, error } = await db.auth.admin.listUsers({ perPage: 1000 });
+      if (error) throw new HttpError(500, error.message);
+      return (data.users as User[])
+        .filter((u) => u.app_metadata?.role === EVENT_HOST)
+        .map((u) => ({ id: u.id, email: u.email, name: u.user_metadata?.full_name ?? '', created_at: u.created_at, last_sign_in_at: u.last_sign_in_at ?? null }));
+    },
+    update: async (ctx) => {
+      const { db, body } = ctx;
+      if (body.action === 'revoke') {
+        need(body.id, 'id is required');
+        const { data: found, error: findError } = await db.auth.admin.getUserById(body.id);
+        if (findError || !found.user) throw new HttpError(404, 'Host not found');
+        need(found.user.app_metadata?.role === EVENT_HOST, 'That account is not an event host');
+        // Clears the role and blocks sign-in. Takes effect at once: the database rule and the host portal
+        // check the live account through public.is_event_host(), not the role in the login token.
+        const { error } = await db.auth.admin.updateUserById(body.id, { app_metadata: { role: null }, ban_duration: '876000h' });
+        if (error) throw new HttpError(400, error.message);
+        await audit(ctx, 'EVENT_HOST_REVOKED', 'user', body.id, found.user.email ?? body.id, {});
+        return { id: body.id };
+      }
+      const email = String(body.email || '').trim().toLowerCase();
+      const name = String(body.name || '').trim();
+      need(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), 'A valid email is required');
+      need(String(body.password || '').length >= 8, 'The temporary password must be at least 8 characters');
+      need(name, 'Name is required');
+      const { data, error } = await db.auth.admin.createUser({ email, password: body.password, email_confirm: true, user_metadata: { full_name: name }, app_metadata: { role: EVENT_HOST } });
+      if (error) throw new HttpError(400, error.message);
+      await audit(ctx, 'EVENT_HOST_CREATED', 'user', data.user.id, email, {});
+      return { id: data.user.id, email, name, created_at: data.user.created_at, last_sign_in_at: null };
+    },
+  },
+
+  suggestions: {
+    permission: 'manage_suggestions',
+    list: ({ db }) => rows(db.from('place_suggestions').select('*').neq('category', EVENT_REGISTRY).order('created_at', { ascending: false }).limit(500)),
+    update: async (ctx) => {
+      const { db, staff, body } = ctx;
+      need(body.id, 'id is required');
+      need(['pending', 'approved', 'rejected'].includes(body.status), 'Unknown status');
+      const updated = await rows(
+        db.from('place_suggestions')
+          .update({ status: body.status, review_notes: body.review_notes ?? null, reviewed_by: staff.email, updated_at: new Date().toISOString() })
+          .eq('id', body.id).neq('category', EVENT_REGISTRY).select('*').single(),
+      );
+      await audit(ctx, `SUGGESTION_${body.status.toUpperCase()}`, 'place_suggestion', body.id, updated.name, { review_notes: body.review_notes });
+      return updated;
+    },
+  },
+
+  queries: {
+    permission: 'manage_helpdesk',
+    list: ({ db }) => rows(db.from('user_queries').select('*').order('created_at', { ascending: false }).limit(500)),
+    update: async (ctx) => {
+      const { db, staff, body } = ctx;
+      need(body.id, 'id is required');
+      need(['open', 'in_progress', 'resolved'].includes(body.status), 'Unknown status');
+      const resolved = body.status === 'resolved';
+      const updated = await rows(
+        db.from('user_queries')
+          .update({ status: body.status, reply: body.reply ?? null, resolved_by: resolved ? staff.email : null, resolved_at: resolved ? new Date().toISOString() : null })
+          .eq('id', body.id).select('*').single(),
+      );
+      await audit(ctx, `QUERY_${body.status.toUpperCase()}`, 'user_query', body.id, updated.subject, { reply: body.reply });
+      return updated;
+    },
+  },
+
+  reviews: {
+    permission: 'manage_reviews',
+    list: ({ db }) => rows(db.from('user_reviews').select('*').order('created_at', { ascending: false }).limit(500)),
+    update: async (ctx) => {
+      const { db, body } = ctx;
+      need(body.id, 'id is required');
+      need(['published', 'flagged', 'hidden'].includes(body.status), 'Unknown status');
+      const updated = await rows(db.from('user_reviews').update({ status: body.status, updated_at: new Date().toISOString() }).eq('id', body.id).select('*').single());
+      await audit(ctx, `REVIEW_${body.status.toUpperCase()}`, 'user_review', body.id, updated.place_name, {});
+      return updated;
+    },
+  },
+
+  // Places shown on the public district pages (places_<district> tables). Staff set or clear each photo.
+  places: {
+    permission: 'manage_places',
+    list: async ({ db }) => {
+      const perTable = await Promise.all(
+        PLACE_TABLES.map(async (t) =>
+          (await rows(db.from(t).select('id, name, slug, category, sub_category, description, address, latitude, longitude, rating, entry_fee, timings, best_season, image_url, is_verified').order('name'))).map((r: any) => ({ ...r, district: t.slice('places_'.length) })),
+        ),
+      );
+      return perTable.flat();
+    },
+    update: async (ctx) => {
+      const { db, body } = ctx;
+      const table = `places_${body.district}`;
+      need(PLACE_TABLES.includes(table), 'Unknown district');
+      const cols = 'id, name, slug, category, sub_category, description, address, latitude, longitude, rating, entry_fee, timings, best_season, image_url, is_verified';
+
+      if (body.action === 'delete') {
+        need(body.id, 'id is required');
+        const gone = await rows(db.from(table).delete().eq('id', body.id).select('id, name').single());
+        await audit(ctx, 'PLACE_DELETED', 'place', gone.id, gone.name, { district: body.district });
+        return { ...gone, district: body.district };
+      }
+
+      if (body.action === 'save') {
+        const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+        const num = (v: unknown) => (v === '' || v == null ? null : Number(v));
+        const place = {
+          name: text(body.name),
+          slug: text(body.slug) ?? String(body.name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+          category: text(body.category) ?? 'other',
+          sub_category: text(body.sub_category),
+          description: text(body.description),
+          address: text(body.address),
+          latitude: num(body.latitude),
+          longitude: num(body.longitude),
+          rating: num(body.rating) ?? 0,
+          entry_fee: text(body.entry_fee) ?? 'Free',
+          timings: text(body.timings),
+          best_season: text(body.best_season),
+          image_url: text(body.image_url),
+          is_verified: Boolean(body.is_verified),
+          updated_at: new Date().toISOString(),
+        };
+        need(place.name, 'Name is required');
+        need(place.rating >= 0 && place.rating <= 5, 'Rating must be between 0 and 5');
+        need(!place.image_url || /^https:\/\/\S+$/.test(place.image_url), 'The image must be an https:// link');
+        need([place.latitude, place.longitude].every((n) => n === null || Number.isFinite(n)), 'Latitude and longitude must be numbers');
+        const saved = body.id
+          ? await rows(db.from(table).update(place).eq('id', body.id).select(cols).single())
+          : await rows(db.from(table).insert(place).select(cols).single());
+        await audit(ctx, body.id ? 'PLACE_UPDATED' : 'PLACE_CREATED', 'place', saved.id, saved.name, { district: body.district });
+        return { ...saved, district: body.district };
+      }
+
+      // Default: set or clear just the photo (Media > Place photos).
+      need(body.id, 'id is required');
+      const image = body.image_url ? String(body.image_url).trim() : null;
+      need(!image || /^https:\/\/[^\s]+$/.test(image), 'The image must be an https:// link');
+      const updated = await rows(db.from(table).update({ image_url: image, updated_at: new Date().toISOString() }).eq('id', body.id).select(cols).single());
+      await audit(ctx, image ? 'PLACE_IMAGE_SET' : 'PLACE_IMAGE_REMOVED', 'place', body.id, updated.name, { district: body.district, image_url: image });
+      return { ...updated, district: body.district };
+    },
+  },
+
+  // Curated road trips (road_routes). One POST does create, edit or delete.
+  routes: {
+    permission: 'manage_routes',
+    list: ({ db }) => rows(db.from('road_routes').select('*').order('created_at')),
+    update: async (ctx) => {
+      const { db, body } = ctx;
+      if (body.action === 'delete') {
+        need(body.id, 'id is required');
+        const gone = await rows(db.from('road_routes').delete().eq('id', body.id).select('id, title').single());
+        await audit(ctx, 'ROUTE_DELETED', 'road_route', gone.id, gone.title, {});
+        return gone;
+      }
+      const clean = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+      const route = {
+        title: clean(body.title),
+        origin: clean(body.origin),
+        destination: clean(body.destination),
+        distance_km: body.distance_km === '' || body.distance_km == null ? null : Number(body.distance_km),
+        duration: clean(body.duration),
+        description: clean(body.description),
+        stops: Array.isArray(body.stops) ? body.stops.map(clean).filter(Boolean) : [],
+        status: body.status === 'published' ? 'published' : 'draft',
+        updated_at: new Date().toISOString(),
+      };
+      need(route.title && route.origin && route.destination, 'Title, start and end are required');
+      need(route.distance_km === null || route.distance_km > 0, 'Distance must be a positive number');
+      const saved = body.id
+        ? await rows(db.from('road_routes').update(route).eq('id', body.id).select('*').single())
+        : await rows(db.from('road_routes').insert(route).select('*').single());
+      await audit(ctx, body.id ? 'ROUTE_UPDATED' : 'ROUTE_CREATED', 'road_route', saved.id, saved.title, { status: saved.status });
+      return saved;
+    },
+  },
+
+  // Events: the public site merges its built-in events with the registry row in place_suggestions
+  // ({ events: added or edited events, deletedIds: hidden ones }). Staff edit that row.
+  events: {
+    permission: 'manage_events',
+    list: async ({ db }) => (await eventRegistry(db)).data,
+    update: async (ctx) => {
+      const { db, body } = ctx;
+      const { id, data } = await eventRegistry(db);
+      const events: any[] = Array.isArray(data.events) ? data.events : [];
+      const deletedIds: string[] = Array.isArray(data.deletedIds) ? data.deletedIds : [];
+      let action: string;
+      let target: any;
+      if (body.action === 'delete') {
+        need(body.id, 'id is required');
+        target = events.find((e) => e.id === body.id) ?? { id: body.id, title: body.title };
+        data.events = events.filter((e) => e.id !== body.id);
+        data.deletedIds = [...new Set([...deletedIds, body.id])];
+        action = 'EVENT_DELETED';
+      } else {
+        const ev = body.event;
+        need(ev && typeof ev === 'object' && ev.id && ev.slug, 'event with id and slug is required');
+        need(String(ev.title ?? '').trim() && ev.startDate && ev.district, 'Title, start date and district are required');
+        target = ev;
+        data.events = [ev, ...events.filter((e) => e.id !== ev.id)];
+        // Editing a built-in event saves a copy under a new id and hides the original.
+        data.deletedIds = body.replacesId ? [...new Set([...deletedIds, body.replacesId])] : deletedIds;
+        action = events.some((e) => e.id === ev.id) || body.replacesId ? 'EVENT_UPDATED' : 'EVENT_CREATED';
+      }
+      data.lastSyncedAt = new Date().toISOString();
+      await rows(db.from('place_suggestions').update({ description: JSON.stringify(data) }).eq('id', id).select('id'));
+      await audit(ctx, action, 'event', target.id, target.title ?? target.id, {});
+      return data;
+    },
+  },
+
+  // Road and safety alerts (safety_alerts). The public site shows the active ones.
+  alerts: {
+    permission: 'manage_places',
+    list: ({ db }) => rows(db.from('safety_alerts').select('*').order('created_at', { ascending: false })),
+    update: async (ctx) => {
+      const { db, body } = ctx;
+      if (body.action === 'delete') {
+        need(body.id, 'id is required');
+        const gone = await rows(db.from('safety_alerts').delete().eq('id', body.id).select('id, title').single());
+        await audit(ctx, 'ALERT_DELETED', 'safety_alert', gone.id, gone.title, {});
+        return gone;
+      }
+      const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+      const num = (v: unknown) => (v === '' || v == null ? null : Number(v));
+      const alert = {
+        title: text(body.title),
+        district: text(body.district),
+        description: text(body.description),
+        alert_type: ALERT_TYPES.includes(body.alert_type) ? body.alert_type : 'road',
+        severity: ALERT_SEVERITIES.includes(body.severity) ? body.severity : 'LOW',
+        latitude: num(body.latitude),
+        longitude: num(body.longitude),
+        active: body.active !== false,
+        expires_at: text(body.expires_at),
+      };
+      need(alert.title && alert.district, 'Title and district are required');
+      const saved = body.id
+        ? await rows(db.from('safety_alerts').update(alert).eq('id', body.id).select('*').single())
+        : await rows(db.from('safety_alerts').insert(alert).select('*').single());
+      await audit(ctx, body.id ? 'ALERT_UPDATED' : 'ALERT_CREATED', 'safety_alert', saved.id, saved.title, { active: saved.active, severity: saved.severity });
+      return saved;
+    },
+  },
+
+  audit: {
+    permission: 'view_audit_logs',
+    list: ({ db }) => rows(db.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(500)),
+  },
+};
+
+async function authenticate(req: Request, db: SupabaseClient): Promise<Staff> {
+  const token = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
+  if (!token) throw new HttpError(401, 'Sign in again');
+  const { data, error } = await db.auth.getUser(token);
+  if (error || !data.user) throw new HttpError(401, 'Sign in again');
+  const row = await rows(db.from('users').select('role, status').eq('id', data.user.id).maybeSingle());
+  const role = row && (row.status || 'active') === 'active' ? mapDatabaseRoleToStaffRole(row.role) : null;
+  if (!role) throw new HttpError(403, 'Not an active staff account');
+  return { id: data.user.id, email: data.user.email ?? '', role };
+}
+
+export async function handle(req: Request): Promise<Response> {
+  try {
+    const url = process.env.SUPABASE_URL;
+    const key = process.env.SUPABASE_SECRET_KEY;
+    if (!url || !key) throw new HttpError(503, 'The staff API is not configured (SUPABASE_URL / SUPABASE_SECRET_KEY)');
+    const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+
+    const staff = await authenticate(req, db);
+    const isPost = req.method === 'POST';
+    const body = isPost ? await req.json().catch(() => ({})) : {};
+    const name = isPost ? body.resource : new URL(req.url).searchParams.get('resource');
+    const resource = resources[name ?? ''];
+    const run = isPost ? resource?.update : resource?.list;
+    if (!resource || !run) throw new HttpError(404, 'Unknown resource');
+    if (!hasPermission(staff.role, resource.permission)) throw new HttpError(403, `Your role does not have ${resource.permission}`);
+
+    return json(200, await run({ db, staff, body }));
+  } catch (e) {
+    const status = e instanceof HttpError ? e.status : 500;
+    if (status === 500) console.error('[staff api]', e);
+    return json(status, { error: e instanceof Error ? e.message : 'Unexpected error' });
+  }
+}
+
+export const GET = handle;
+export const POST = handle;

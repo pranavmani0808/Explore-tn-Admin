@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from '@/lib/auth/context';
 import { ProtectedRoute } from '@/components/layout/protected-route';
 import { LoginPage } from '@/modules/auth/login-page';
+import { SetPasswordPage } from '@/modules/auth/set-password-page';
 
 // Module Pages
 import { DashboardPage } from '@/modules/dashboard/dashboard-page';
@@ -14,6 +15,7 @@ import { SuggestionsPage } from '@/modules/suggestions/suggestions-page';
 import { MapIntelligencePage } from '@/modules/map-intelligence/map-intelligence-page';
 import { CategoriesPage } from '@/modules/categories/categories-page';
 import { RoutesPage } from '@/modules/routes/routes-page';
+import { AlertsPage } from '@/modules/alerts/alerts-page';
 import { ActivitiesPage } from '@/modules/activities/activities-page';
 import { EventsPage } from '@/modules/events/events-page';
 import { AIPlannerPage } from '@/modules/ai/ai-planner-page';
@@ -40,6 +42,7 @@ export function App() {
         <Routes>
           {/* Staff Login */}
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/set-password" element={<SetPasswordPage />} />
 
           {/* Root Redirect */}
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
@@ -116,6 +119,14 @@ export function App() {
             element={
               <ProtectedRoute requiredPermission="manage_routes" breadcrumbs={['Discovery', 'Routes & Road Trips']}>
                 <RoutesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/alerts"
+            element={
+              <ProtectedRoute requiredPermission="manage_places" breadcrumbs={['Discovery', 'Road & Safety Alerts']}>
+                <AlertsPage />
               </ProtectedRoute>
             }
           />
