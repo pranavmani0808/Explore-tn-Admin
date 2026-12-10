@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { getAllKodaiPois, KodaiPoiRecord } from '@/lib/kodaikanal-pois';
 import { DataTable, Column } from '@/components/tables/data-table';
-import { Mountain } from 'lucide-react';
+import { ExternalLink, Mountain } from 'lucide-react';
+import { sitePlaceUrl } from '@/lib/site-url';
 
 export const KodaikanalPage: React.FC = () => {
   const [search, setSearch] = useState('');
@@ -58,6 +59,23 @@ export const KodaikanalPage: React.FC = () => {
         <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
           CANONICAL 30
         </span>
+      ),
+    },
+    {
+      key: 'preview',
+      header: 'Preview',
+      className: 'text-right',
+      render: (p) => (
+        <a
+          href={sitePlaceUrl(p.slug)}
+          target="_blank"
+          rel="noreferrer"
+          title="Open this place on the public site"
+          aria-label={`Preview ${p.name} on the public site`}
+          className="inline-flex p-1.5 rounded-lg text-zinc-400 hover:text-emerald-300 hover:bg-zinc-800"
+        >
+          <ExternalLink className="size-3.5" />
+        </a>
       ),
     },
   ];

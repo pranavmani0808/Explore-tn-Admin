@@ -156,7 +156,7 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
     permission: 'manage_users',
     // Every database row plus every main-site (Clerk) account, matched by email.
     list: async ({ db }) => {
-      const [dbRows, clerk] = await Promise.all([rows(db.from('users').select('id, name, email, role, status, created_at')), clerkUsers()]);
+      const [dbRows, clerk] = await Promise.all([rows(db.from('users').select('id, name, email, role, status, suspended_until, created_at')), clerkUsers()]);
       const byEmail = new Map<string, any>(dbRows.map((r: any) => [r.email.toLowerCase(), { ...r, source: 'database', last_sign_in_at: null }]));
       for (const c of clerk ?? []) {
         const row = byEmail.get(c.email);
@@ -172,19 +172,21 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
       need(body.id, 'id is required');
       need(body.id !== staff.id, 'You cannot change your own account here');
       if (body.action === 'delete') return deleteAccount(ctx);
-      const patch = pick(body, ['name', 'role', 'status']);
+      const patch: Record<string, any> = pick(body, ['name', 'role', 'status']);
+      // One-week suspension; a database job (pg_cron 'lift-ended-suspensions') sets the account active again.
+      if (body.action === 'suspend') Object.assign(patch, { status: 'suspended', suspended_until: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString() });
       if (patch.role) patch.role = String(patch.role).toLowerCase();
       if (patch.status) patch.status = String(patch.status).toLowerCase();
       need(!patch.role || STAFF_ROLES.has(patch.role) || TRAVELER_ROLES.has(patch.role), 'Unknown role');
       need(!patch.status || ACCOUNT_STATUSES.has(patch.status), 'Unknown status');
 
-      let current = await rows(db.from('users').select('email, role').eq('id', body.id).maybeSingle());
+      let current = await rows(db.from('users').select('email, role, status').eq('id', body.id).maybeSingle());
       if (!current) {
         // A main-site account with no row yet: create it under the Clerk id, as the main site would.
         const c = String(body.id).startsWith('user_') ? await clerkUser(body.id) : null;
         if (!c) throw new HttpError(404, 'User not found');
         await rows(db.from('users').insert({ id: c.id, email: c.email, name: c.name || c.email.split('@')[0], role: 'explorer', status: 'active' }));
-        current = { email: c.email, role: 'explorer' };
+        current = { email: c.email, role: 'explorer', status: 'active' };
       }
       const touchesStaff = STAFF_ROLES.has(current.role) || (patch.role && STAFF_ROLES.has(patch.role));
       if (touchesStaff && !hasPermission(staff.role, 'manage_rbac')) throw new HttpError(403, 'Only a Super Admin can change staff accounts');
@@ -196,7 +198,9 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
         await audit(ctx, 'STAFF_PASSWORD_CHANGED', 'user', body.id, current.email, {}); // never log the password
       }
 
-      const updated = await rows(db.from('users').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', body.id).select('id, name, email, role, status, created_at').single());
+      // A status set by hand (active, or suspended with no end date) replaces any timed suspension.
+      if (body.action !== 'suspend' && patch.status && patch.status !== current.status) patch.suspended_until = null;
+      const updated = await rows(db.from('users').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', body.id).select('id, name, email, role, status, suspended_until, created_at').single());
       await audit(ctx, 'USER_UPDATED', 'user', body.id, current.email, patch);
       return updated;
     },

@@ -1,5 +1,9 @@
 import React, { useState } from 'react';
-import { Tag, Plus, Edit, Trash2, CheckCircle2 } from 'lucide-react';
+import { Tag, Plus, Edit, Trash2, CheckCircle2, ExternalLink } from 'lucide-react';
+import { SITE } from '@/lib/site-url';
+
+// shortcut: the public site's /explore/<slug> pages, copied from its CATEGORY_MAP; update both together.
+const PUBLIC_CATEGORY_PAGES = new Set(['falls', 'waterfalls', 'trekking', 'beaches', 'hills', 'lakes', 'nature', 'temples', 'pancha-bhoota', 'heritage', 'adventure', 'viewpoints', 'food', 'rural', 'hidden']);
 import { Button } from '@/components/ui/button';
 import { ConfirmModal } from '@/components/modals/confirm-modal';
 
@@ -99,6 +103,19 @@ export const CategoriesPage: React.FC = () => {
 
             <div className="flex items-center justify-between pt-4 mt-3 border-t border-zinc-800/60 text-xs">
               <span className="text-zinc-400 font-mono text-[11px]">{cat.count} Referenced</span>
+              <span className="flex items-center gap-1">
+              {cat.entityType === 'place' && PUBLIC_CATEGORY_PAGES.has(cat.slug) && (
+                <a
+                  href={`${SITE}/explore/${cat.slug}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  title="Open this category on the public site"
+                  aria-label={`Preview ${cat.name} on the public site`}
+                  className="text-zinc-500 hover:text-emerald-300 p-1 transition-colors"
+                >
+                  <ExternalLink className="size-3.5" />
+                </a>
+              )}
               <button
                 onClick={() => setDeleteTarget(cat)}
                 className="text-zinc-500 hover:text-rose-400 p-1 transition-colors"
@@ -106,6 +123,7 @@ export const CategoriesPage: React.FC = () => {
               >
                 <Trash2 className="size-3.5" />
               </button>
+              </span>
             </div>
           </div>
         ))}
