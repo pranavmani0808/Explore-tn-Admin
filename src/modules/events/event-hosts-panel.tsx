@@ -19,7 +19,7 @@ export const EventHostsPanel: React.FC = () => {
   }, []);
 
   const revoke = async (h: Host) => {
-    if (!window.confirm(`Remove host access for ${h.email}? They can no longer sign in to the host portal.`)) return;
+    if (!window.confirm(`Remove host access for ${h.email}? They are signed out of the host portal and can no longer save events, straight away.`)) return;
     try {
       await staffUpdate('event-hosts', { action: 'revoke', id: h.id });
       setHosts((list) => (list ?? []).filter((x) => x.id !== h.id));

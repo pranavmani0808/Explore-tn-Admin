@@ -202,7 +202,8 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
         const { data: found, error: findError } = await db.auth.admin.getUserById(body.id);
         if (findError || !found.user) throw new HttpError(404, 'Host not found');
         need(found.user.app_metadata?.role === EVENT_HOST, 'That account is not an event host');
-        // Clears the role and blocks sign-in; an open session keeps working until its token expires (about an hour).
+        // Clears the role and blocks sign-in. Takes effect at once: the database rule and the host portal
+        // check the live account through public.is_event_host(), not the role in the login token.
         const { error } = await db.auth.admin.updateUserById(body.id, { app_metadata: { role: null }, ban_duration: '876000h' });
         if (error) throw new HttpError(400, error.message);
         await audit(ctx, 'EVENT_HOST_REVOKED', 'user', body.id, found.user.email ?? body.id, {});
