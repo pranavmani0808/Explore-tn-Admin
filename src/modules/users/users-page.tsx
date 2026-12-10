@@ -3,7 +3,7 @@ import { DataTable, Column } from '@/components/tables/data-table';
 import { staffList, staffUpdate } from '@/lib/staff-api';
 import { useAuth } from '@/lib/auth/context';
 import { hasPermission } from '@/lib/permissions/rbac';
-import { ShieldCheck, UserCheck, Eye, Edit, Trash2, Plus, Users, UserCog } from 'lucide-react';
+import { ShieldCheck, UserCheck, Eye, Edit, Trash2, Plus, Users, UserCog, Ban } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ConfirmModal } from '@/components/modals/confirm-modal';
 import { UserEditorModal } from './user-editor-modal';
@@ -32,6 +32,7 @@ export const UsersPage: React.FC = () => {
     email: u.email,
     role: (u.role || 'EXPLORER').toUpperCase(),
     status: (u.status || 'ACTIVE').toUpperCase(),
+    suspendedUntil: u.suspended_until ? new Date(u.suspended_until).toLocaleDateString() : null,
     created: u.created_at ? u.created_at.split('T')[0] : '—',
     source: u.source,
     lastSignIn: u.last_sign_in_at ? new Date(u.last_sign_in_at).toLocaleDateString() : '—',
@@ -100,6 +101,16 @@ export const UsersPage: React.FC = () => {
     }
   };
 
+  const suspendForWeek = async (u: any) => {
+    if (!window.confirm(`Suspend ${u.email} for 1 week? They can't sign in until then; access comes back by itself.`)) return;
+    try {
+      const saved = await staffUpdate('users', { action: 'suspend', id: u.id });
+      setUsers((prev) => prev.map((x) => (x.id === saved.id ? { ...x, ...toRow(saved), source: x.source, lastSignIn: x.lastSignIn } : x)));
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
+
   const handleDeleteUser = async () => {
     if (!deleteTarget) return;
     try {
@@ -156,6 +167,7 @@ export const UsersPage: React.FC = () => {
             }`}
           >
             ● {u.status}
+            {u.status === 'SUSPENDED' && <span className="font-normal"> · {u.suspendedUntil ? `until ${u.suspendedUntil}` : 'until lifted'}</span>}
           </span>
         );
       },
@@ -192,13 +204,22 @@ export const UsersPage: React.FC = () => {
           </button>
           {u.status !== 'SUSPENDED' && (
             <button
-              onClick={() => setDeleteTarget(u)}
-              className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
-              title="Remove / Suspend User"
+              onClick={() => suspendForWeek(u)}
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-amber-400 hover:bg-amber-500/10 transition-colors cursor-pointer"
+              title="Suspend for 1 week"
+              aria-label={`Suspend ${u.email} for 1 week`}
             >
-              <Trash2 className="size-3.5" />
+              <Ban className="size-3.5" />
             </button>
           )}
+          <button
+            onClick={() => setDeleteTarget(u)}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+            title="Delete permanently"
+            aria-label={`Delete ${u.email} permanently`}
+          >
+            <Trash2 className="size-3.5" />
+          </button>
         </div>
         );
       },
