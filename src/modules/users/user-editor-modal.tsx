@@ -171,16 +171,18 @@ export const UserEditorModal: React.FC<UserEditorModalProps> = ({
             )}
           </div>
 
-          {!initialData && (
+          {(!initialData || mode === 'staff') && (
             <div>
               <label className="block text-[10px] font-mono uppercase text-zinc-400 font-bold mb-1">
-                Initial Temporary Password
+                {initialData ? 'New Password (leave blank to keep current)' : 'Initial Temporary Password'}
               </label>
               <div className="relative">
                 <Lock className="absolute left-3.5 top-2.5 size-4 text-zinc-500" />
                 <input
                   type="password"
                   placeholder="At least 8 characters"
+                  autoComplete="new-password"
+                  minLength={8}
                   value={formData.password}
                   onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                   className="w-full h-10 pl-10 pr-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500"

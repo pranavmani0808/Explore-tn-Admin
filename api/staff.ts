@@ -3,6 +3,7 @@
 // on the server, before the secret-key client touches the database.
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 import { hasPermission, mapDatabaseRoleToStaffRole } from '../src/lib/permissions/rbac.js';
+import { EXPLORE_TN_EVENTS } from '../src/lib/events-data.js';
 import type { StaffPermission, StaffRole } from '../src/types/staff';
 
 type Staff = { id: string; email: string; role: StaffRole };
@@ -71,6 +72,30 @@ async function clerkUser(id: string): Promise<ClerkUser | null> {
   return (await clerkUsers())?.find((u) => u.id === id) ?? null;
 }
 
+// Permanently removes an account everywhere the Users page reads it from: the public.users row (its profile,
+// stats, visits, trips and reviews go with it), the Supabase login, and the main-site (Clerk) account.
+async function deleteAccount(ctx: Ctx) {
+  const { db, staff, body } = ctx;
+  const id = String(body.id);
+  const row = await rows(db.from('users').select('email, role').eq('id', id).maybeSingle());
+  const email: string | undefined = row?.email ?? (id.startsWith('user_') ? (await clerkUser(id))?.email : undefined);
+  if (!email) throw new HttpError(404, 'User not found');
+  if (row && STAFF_ROLES.has(row.role) && !hasPermission(staff.role, 'manage_rbac')) throw new HttpError(403, 'Only a Super Admin can delete staff accounts');
+
+  const clerk = (await clerkUsers())?.find((c) => c.id === id || c.email === email.toLowerCase());
+  if (clerk) {
+    const res = await fetch(`https://api.clerk.com/v1/users/${clerk.id}`, { method: 'DELETE', headers: { authorization: `Bearer ${process.env.CLERK_SECRET_KEY}` } });
+    if (!res.ok && res.status !== 404) throw new HttpError(502, `Clerk returned ${res.status} when deleting the main-site account`);
+  }
+  if (!id.startsWith('user_')) {
+    const { error } = await db.auth.admin.deleteUser(id);
+    if (error && error.status !== 404) throw new HttpError(400, error.message);
+  }
+  if (row) await rows(db.from('users').delete().eq('id', id).select('id'));
+  await audit(ctx, 'USER_DELETED', 'user', id, email, { role: row?.role ?? 'explorer' });
+  return { id, deleted: true };
+}
+
 async function audit(ctx: Ctx, action: string, entityType: string, entityId: string, entityName: string, details: unknown) {
   await ctx.db.from('audit_logs').insert({
     actor_id: ctx.staff.id,
@@ -104,16 +129,26 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
   stats: {
     permission: 'view_dashboard',
     list: async ({ db }) => {
-      const [users, staff, suggestions, queries, reviews, trips, places] = await Promise.all([
-        count(db, 'users'),
-        rows(db.from('users').select('role')).then((r: any[]) => r.filter((u) => STAFF_ROLES.has((u.role || '').toLowerCase())).length),
-        count(db, 'place_suggestions', ['status', 'pending']),
+      const [userRows, clerk, registry, suggestions, queries, reviews, trips, places] = await Promise.all([
+        rows(db.from('users').select('email, role')),
+        clerkUsers(),
+        eventRegistry(db),
+        db.from('place_suggestions').select('*', { count: 'exact', head: true }).eq('status', 'pending').neq('category', EVENT_REGISTRY).then(({ count: n, error }) => {
+          if (error) throw new HttpError(500, error.message);
+          return n ?? 0;
+        }),
         count(db, 'user_queries', ['status', 'open']),
         count(db, 'user_reviews', ['status', 'flagged']),
         count(db, 'saved_trips'),
         Promise.all(PLACE_TABLES.map((t) => count(db, t))).then((n) => n.reduce((a, b) => a + b, 0)),
       ]);
-      return { users, staff, pendingSuggestions: suggestions, openQueries: queries, flaggedReviews: reviews, savedTrips: trips, places };
+      // Same totals the Users and Events pages show: database rows plus main-site (Clerk) accounts, matched by
+      // email; registry events plus built-in events, minus the ones staff hid.
+      const users = new Set([...userRows.map((u: any) => String(u.email).toLowerCase()), ...(clerk ?? []).map((c) => c.email)]).size;
+      const staff = userRows.filter((u: any) => STAFF_ROLES.has((u.role || '').toLowerCase())).length;
+      const hidden = new Set<string>(registry.data.deletedIds ?? []);
+      const events = [...(registry.data.events ?? []), ...EXPLORE_TN_EVENTS].filter((e: any) => !hidden.has(e.id)).length;
+      return { users, staff, events, pendingSuggestions: suggestions, openQueries: queries, flaggedReviews: reviews, savedTrips: trips, places };
     },
   },
 
@@ -136,6 +171,7 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
       const { db, staff, body } = ctx;
       need(body.id, 'id is required');
       need(body.id !== staff.id, 'You cannot change your own account here');
+      if (body.action === 'delete') return deleteAccount(ctx);
       const patch = pick(body, ['name', 'role', 'status']);
       if (patch.role) patch.role = String(patch.role).toLowerCase();
       if (patch.status) patch.status = String(patch.status).toLowerCase();
@@ -152,6 +188,13 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
       }
       const touchesStaff = STAFF_ROLES.has(current.role) || (patch.role && STAFF_ROLES.has(patch.role));
       if (touchesStaff && !hasPermission(staff.role, 'manage_rbac')) throw new HttpError(403, 'Only a Super Admin can change staff accounts');
+      if (body.password !== undefined) {
+        need(STAFF_ROLES.has(current.role), 'Passwords can only be set here for staff accounts');
+        need(String(body.password).length >= 8, 'The new password must be at least 8 characters');
+        const { error } = await db.auth.admin.updateUserById(body.id, { password: String(body.password) });
+        if (error) throw new HttpError(400, error.message);
+        await audit(ctx, 'STAFF_PASSWORD_CHANGED', 'user', body.id, current.email, {}); // never log the password
+      }
 
       const updated = await rows(db.from('users').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', body.id).select('id, name, email, role, status, created_at').single());
       await audit(ctx, 'USER_UPDATED', 'user', body.id, current.email, patch);

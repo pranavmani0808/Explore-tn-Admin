@@ -92,7 +92,7 @@ export const UsersPage: React.FC = () => {
   // Errors are thrown so the editor modal shows them and stays open.
   const handleSaveUser = async (formData: any) => {
     if (editingUser) {
-      const saved = await staffUpdate('users', { id: editingUser.id, name: formData.name, role: formData.role, status: formData.status });
+      const saved = await staffUpdate('users', { id: editingUser.id, name: formData.name, role: formData.role, status: formData.status, password: formData.password || undefined });
       setUsers((prev) => prev.map((u) => (u.id === saved.id ? { ...u, ...toRow(saved), source: u.source, lastSignIn: u.lastSignIn } : u)));
     } else {
       const saved = await staffUpdate('staff-create', { name: formData.name, email: formData.email, password: formData.password, role: formData.role });
@@ -103,8 +103,8 @@ export const UsersPage: React.FC = () => {
   const handleDeleteUser = async () => {
     if (!deleteTarget) return;
     try {
-      const saved = await staffUpdate('users', { id: deleteTarget.id, status: 'suspended' });
-      setUsers((prev) => prev.map((u) => (u.id === saved.id ? { ...u, ...toRow(saved), source: u.source, lastSignIn: u.lastSignIn } : u)));
+      await staffUpdate('users', { action: 'delete', id: deleteTarget.id });
+      setUsers((prev) => prev.filter((u) => u.id !== deleteTarget.id));
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -314,10 +314,10 @@ export const UsersPage: React.FC = () => {
       {/* Delete / Suspend Confirmation Modal */}
       <ConfirmModal
         isOpen={Boolean(deleteTarget)}
-        title={`Remove / Suspend Account: ${deleteTarget?.name}`}
-        description={`Are you sure you want to remove access for "${deleteTarget?.email}"? The account will be marked suspended. Suspended staff can no longer sign in to this console.`}
+        title={`Delete Account: ${deleteTarget?.name}`}
+        description={`Permanently delete "${deleteTarget?.email}"? Their login, profile, saved trips and reviews are removed from the database and the main site. This cannot be undone. To block access but keep the account, edit it and set the status to Suspended instead.`}
         variant="danger"
-        confirmLabel="Suspend Account"
+        confirmLabel="Delete Permanently"
         onConfirm={handleDeleteUser}
         onCancel={() => setDeleteTarget(null)}
       />

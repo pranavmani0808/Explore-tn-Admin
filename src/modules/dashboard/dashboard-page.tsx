@@ -17,12 +17,11 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { staffList } from '@/lib/staff-api';
-import { getAllKodaiPois } from '@/lib/kodaikanal-pois';
-import { getEventsList } from '@/lib/events-data';
 
 type Stats = {
   users: number;
   staff: number;
+  events: number;
   places: number;
   savedTrips: number;
   pendingSuggestions: number;
@@ -57,8 +56,7 @@ export const DashboardPage: React.FC = () => {
     { label: 'STAFF', value: n(stats?.staff), icon: ShieldAlert, color: 'text-indigo-400' },
     { label: 'PLACES IN DB', value: n(stats?.places), icon: MapPin, color: 'text-emerald-400' },
     { label: 'SAVED TRIPS', value: n(stats?.savedTrips), icon: Compass, color: 'text-cyan-400' },
-    { label: 'EVENTS (STATIC)', value: getEventsList().length.toLocaleString(), icon: Calendar, color: 'text-teal-400' },
-    { label: 'KODAI POIS (STATIC)', value: getAllKodaiPois().length.toLocaleString(), icon: Sparkles, color: 'text-amber-400' },
+    { label: 'EVENTS', value: n(stats?.events), icon: Calendar, color: 'text-teal-400' },
   ];
 
   const pendingItems = [
@@ -87,7 +85,7 @@ export const DashboardPage: React.FC = () => {
       {error && <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs">{error}</div>}
 
       {/* Top KPI cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3">
         {metricCards.map((card) => {
           const Icon = card.icon;
           return (
