@@ -5,6 +5,9 @@ import { Button } from '@/components/ui/button';
 import { EXPLORE_TN_EVENTS } from '@/lib/events-data';
 import { staffList, staffUpdate } from '@/lib/staff-api';
 import { SITE } from '@/lib/site-url';
+import { useAuth } from '@/lib/auth/context';
+import { hasPermission } from '@/lib/permissions/rbac';
+import { EventHostsPanel } from './event-hosts-panel';
 import type { EventCategory, ExploreTNEvent } from '@/types/events';
 
 type Registry = { events?: ExploreTNEvent[]; deletedIds?: string[] };
@@ -54,6 +57,8 @@ export const EventsPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<ExploreTNEvent | null>(null);
   const [page, setPage] = useState(1);
+  const { user: me } = useAuth();
+  const canManageHosts = me ? hasPermission(me.role, 'manage_users') : false;
 
   useEffect(() => {
     staffList<Registry>('events').then(setRegistry).catch((e) => setError(e.message));
@@ -151,6 +156,8 @@ export const EventsPage: React.FC = () => {
         onPageChange={setPage}
         emptyMessage={registry ? 'No events.' : 'Loading…'}
       />
+
+      {canManageHosts && <EventHostsPanel />}
 
       {editing && <EventEditor event={editing} onClose={() => setEditing(null)} onSave={(ev) => save(ev, editing)} />}
     </div>

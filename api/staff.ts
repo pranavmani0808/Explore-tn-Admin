@@ -1,7 +1,7 @@
 // Staff API: the only place that holds SUPABASE_SECRET_KEY. Every request must carry the
 // signed-in staff member's Supabase access token; the role and permission are checked here,
 // on the server, before the secret-key client touches the database.
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 import { hasPermission, mapDatabaseRoleToStaffRole } from '../src/lib/permissions/rbac.js';
 import type { StaffPermission, StaffRole } from '../src/types/staff';
 
@@ -19,6 +19,7 @@ class HttpError extends Error {
 
 // The Events app stores its event registry as one row of place_suggestions; it is not a traveler suggestion.
 const EVENT_REGISTRY = 'GLOBAL_EVENT_REGISTRY';
+const EVENT_HOST = 'event_host'; // must match the Events host portal and the place_suggestions update rule
 const STAFF_ROLES = new Set(['super_admin', 'admin', 'content_manager', 'event_moderator', 'community_moderator', 'organizer_manager', 'ai_admin', 'analyst', 'support_agent', 'system_admin']);
 const TRAVELER_ROLES = new Set(['explorer', 'scout', 'organizer']);
 const ACCOUNT_STATUSES = new Set(['active', 'suspended', 'pending']);
@@ -179,6 +180,43 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
       }
       await audit(ctx, 'STAFF_CREATED', 'user', data.user.id, email, { role });
       return { id: data.user.id, email, name: body.name, role, status: 'active', created_at: new Date().toISOString() };
+    },
+  },
+
+  // Event host logins for the separate Events host portal. Hosts are not staff: they get no
+  // public.users staff row, only app_metadata.role = 'event_host', which the database rules check.
+  // shortcut: lists up to 1,000 auth users; page further when accounts grow past that.
+  'event-hosts': {
+    permission: 'manage_users',
+    list: async ({ db }) => {
+      const { data, error } = await db.auth.admin.listUsers({ perPage: 1000 });
+      if (error) throw new HttpError(500, error.message);
+      return (data.users as User[])
+        .filter((u) => u.app_metadata?.role === EVENT_HOST)
+        .map((u) => ({ id: u.id, email: u.email, name: u.user_metadata?.full_name ?? '', created_at: u.created_at, last_sign_in_at: u.last_sign_in_at ?? null }));
+    },
+    update: async (ctx) => {
+      const { db, body } = ctx;
+      if (body.action === 'revoke') {
+        need(body.id, 'id is required');
+        const { data: found, error: findError } = await db.auth.admin.getUserById(body.id);
+        if (findError || !found.user) throw new HttpError(404, 'Host not found');
+        need(found.user.app_metadata?.role === EVENT_HOST, 'That account is not an event host');
+        // Clears the role and blocks sign-in; an open session keeps working until its token expires (about an hour).
+        const { error } = await db.auth.admin.updateUserById(body.id, { app_metadata: { role: null }, ban_duration: '876000h' });
+        if (error) throw new HttpError(400, error.message);
+        await audit(ctx, 'EVENT_HOST_REVOKED', 'user', body.id, found.user.email ?? body.id, {});
+        return { id: body.id };
+      }
+      const email = String(body.email || '').trim().toLowerCase();
+      const name = String(body.name || '').trim();
+      need(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), 'A valid email is required');
+      need(String(body.password || '').length >= 8, 'The temporary password must be at least 8 characters');
+      need(name, 'Name is required');
+      const { data, error } = await db.auth.admin.createUser({ email, password: body.password, email_confirm: true, user_metadata: { full_name: name }, app_metadata: { role: EVENT_HOST } });
+      if (error) throw new HttpError(400, error.message);
+      await audit(ctx, 'EVENT_HOST_CREATED', 'user', data.user.id, email, {});
+      return { id: data.user.id, email, name, created_at: data.user.created_at, last_sign_in_at: null };
     },
   },
 
