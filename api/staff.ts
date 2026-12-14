@@ -24,7 +24,7 @@ const EVENT_HOST = 'event_host'; // must match the Events host portal and the pl
 const STAFF_ROLES = new Set(['super_admin', 'admin', 'content_manager', 'event_moderator', 'community_moderator', 'organizer_manager', 'ai_admin', 'analyst', 'support_agent', 'system_admin']);
 const TRAVELER_ROLES = new Set(['explorer', 'scout', 'organizer']);
 const ACCOUNT_STATUSES = new Set(['active', 'suspended', 'pending']);
-const PLACE_TABLES = ['ariyalur', 'chengalpattu', 'chennai', 'coimbatore', 'cuddalore', 'dharmapuri', 'dindigul', 'erode', 'kallakurichi', 'kancheepuram', 'karur', 'krishnagiri', 'madurai', 'mayiladuthurai', 'nagapattinam', 'namakkal', 'nilgiris', 'perambalur', 'pudukkottai', 'ramanathapuram', 'ranipet', 'salem', 'sivaganga', 'tenkasi', 'thanjavur', 'theni', 'tiruchirappalli', 'tirunelveli', 'tirupattur', 'tiruppur', 'tiruvannamalai', 'tiruvarur', 'thoothukudi', 'vellore', 'viluppuram', 'virudhunagar', 'kanniyakumari', 'tiruvallur', 'idukki'].map((d) => `places_${d}`);
+const PLACE_TABLES = ['ariyalur', 'chengalpattu', 'chennai', 'coimbatore', 'cuddalore', 'dharmapuri', 'dindigul', 'erode', 'kallakurichi', 'kancheepuram', 'karur', 'krishnagiri', 'madurai', 'mayiladuthurai', 'nagapattinam', 'namakkal', 'nilgiris', 'perambalur', 'pudukkottai', 'ramanathapuram', 'ranipet', 'salem', 'sivaganga', 'tenkasi', 'thanjavur', 'theni', 'tiruchirappalli', 'tirunelveli', 'tirupattur', 'tiruppur', 'tiruvannamalai', 'tiruvarur', 'thoothukudi', 'vellore', 'viluppuram', 'virudhunagar', 'kanniyakumari', 'tiruvallur', 'around'].map((d) => `places_${d}`);
 
 const need = (cond: unknown, message: string) => {
   if (!cond) throw new HttpError(400, message);

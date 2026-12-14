@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { KNOWN_DESTINATIONS, CANONICAL_PLACES } from '@/lib/canonical-places';
 import { groupByCategory, placesForDestination, type Centre } from '@/lib/destination-places';
 import { DISTRICT_DETAILS } from '@/lib/districts';
+import { findNearbyTown } from '@/lib/nearby-towns';
 import { siteTripUrl } from '@/lib/site-url';
 import { staffList, staffUpdate } from '@/lib/staff-api';
 import type { DbPlace } from '@/modules/districts/district-tables-page';
@@ -19,6 +20,8 @@ function findCentre(q: string): { names: string[]; centre: Centre | null } {
   const n = q.trim().toLowerCase();
   const d = DISTRICT_DETAILS.find((x) => [x.name, x.slug, x.hq].some((a) => a.toLowerCase() === n));
   if (d) return { names: [q, d.name], centre: { lat: d.coords[0], lng: d.coords[1] } };
+  const town = findNearbyTown(q);
+  if (town) return { names: [q, town.name], centre: town.centre };
   const p = KNOWN_DESTINATIONS[n] ?? CANONICAL_PLACES.find((x) => x.name.toLowerCase() === n || x.canonicalName.toLowerCase() === n);
   return { names: [q], centre: p ? { lat: p.latitude, lng: p.longitude } : null };
 }
