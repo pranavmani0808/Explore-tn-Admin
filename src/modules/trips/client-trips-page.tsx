@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Copy, ExternalLink, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Copy, ExternalLink, GripVertical, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { interestsFirst, movePlace, type Spot } from '@/lib/arrange-days';
 import { KNOWN_DESTINATIONS, CANONICAL_PLACES } from '@/lib/canonical-places';
 import { groupByCategory, placesForDestination, type Centre } from '@/lib/destination-places';
 import { DISTRICT_DETAILS } from '@/lib/districts';
@@ -15,6 +16,7 @@ type Trip = { id?: string; title: string; client_name: string | null; note: stri
 
 const EMPTY: Trip = { title: '', client_name: '', note: '', interests: [], days: [{ places: [] }] };
 const INPUT = 'w-full rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-emerald-500';
+const ICON_BUTTON = 'shrink-0 p-1 text-zinc-400 hover:text-white cursor-pointer disabled:opacity-25 disabled:cursor-default';
 
 // The catalogue gives this to every place nobody has checked, so it is not a real opening time.
 const PLACEHOLDER_HOURS = '6:00 AM – 6:00 PM';
@@ -57,6 +59,8 @@ export const ClientTripsPage: React.FC = () => {
   const [query, setQuery] = useState('');
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
+  const [dragged, setDragged] = useState<Spot | null>(null);
+  const [over, setOver] = useState<Spot | null>(null);
 
   useEffect(() => {
     Promise.all([staffList<DbPlace[]>('places').then(setPlaces), staffList<Trip[]>('trips').then(setTrips)])
@@ -78,6 +82,28 @@ export const ClientTripsPage: React.FC = () => {
     setTrip((t) => ({ ...t, days: t.days.map((d, n) => (n === i ? { places: change(d.places) } : d)) }));
   const isAdded = (p: { name: string; latitude: number }) => trip.days.some((d) => d.places.some((x) => x.name === p.name && x.latitude === p.latitude));
 
+  const move = (from: Spot, to: Spot) => setTrip((t) => ({ ...t, days: movePlace(t.days, from, to) }));
+  const endDrag = () => {
+    setDragged(null);
+    setOver(null);
+  };
+  /** Drop handlers for one position in a day. Text or files dragged in from elsewhere are ignored. */
+  const dropAt = (to: Spot) => ({
+    onDragOver: (e: React.DragEvent) => {
+      if (!dragged) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (over?.day !== to.day || over.index !== to.index) setOver(to);
+    },
+    onDrop: (e: React.DragEvent) => {
+      if (!dragged) return;
+      e.preventDefault();
+      e.stopPropagation();
+      move(dragged, to);
+      endDrag();
+    },
+  });
+
   const open = (t: Trip) => {
     setTrip(t);
     setDay(0);
@@ -85,6 +111,8 @@ export const ClientTripsPage: React.FC = () => {
   };
 
   const removeDay = (i: number) => {
+    const n = trip.days[i].places.length;
+    if (n && !window.confirm(`Delete day ${i + 1} and its ${n} ${n === 1 ? 'place' : 'places'}?`)) return;
     setTrip((t) => ({ ...t, days: t.days.filter((_, n) => n !== i) }));
     setDay((d) => Math.max(0, d >= i ? d - 1 : d));
   };
@@ -214,27 +242,83 @@ export const ClientTripsPage: React.FC = () => {
             <textarea value={trip.note ?? ''} maxLength={2000} rows={2} onChange={(e) => setTrip({ ...trip, note: e.target.value })} className={`${INPUT} mt-1`} />
           </label>
 
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-zinc-400">Drag a place to reorder it or move it to another day.</p>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={!trip.interests.length || !total}
+              title={trip.interests.length ? undefined : 'Pick what the client likes on the left first'}
+              onClick={() => setTrip((t) => ({ ...t, days: interestsFirst(t.days, t.interests) }))}
+            >
+              Client's interests first
+            </Button>
+          </div>
+
           {trip.days.map((d, i) => (
-            <div key={i} className={`p-3 rounded-xl border ${i === day ? 'border-emerald-500/60' : 'border-zinc-800'}`}>
+            <div
+              key={i}
+              {...dropAt({ day: i, index: d.places.length })}
+              className={`p-3 rounded-xl border ${dragged && over?.day === i ? 'border-emerald-400 bg-emerald-500/5' : i === day ? 'border-emerald-500/60' : 'border-zinc-800'}`}
+            >
               <div className="flex items-center justify-between">
                 <button onClick={() => setDay(i)} aria-pressed={i === day} className="text-sm font-bold text-white cursor-pointer">
                   Day {i + 1} {i === day && <span className="text-xs font-normal text-emerald-400">adding here</span>}
                 </button>
                 {trip.days.length > 1 && (
-                  <button onClick={() => removeDay(i)} aria-label={`Remove day ${i + 1}`} className="p-1 text-zinc-500 hover:text-rose-400 cursor-pointer">
-                    <X className="size-4" />
+                  <button onClick={() => removeDay(i)} aria-label={`Delete day ${i + 1}`} className="p-1 text-zinc-500 hover:text-rose-400 cursor-pointer">
+                    <Trash2 className="size-4" />
                   </button>
                 )}
               </div>
               <ol className="mt-2 space-y-1">
                 {d.places.map((p, n) => (
-                  <li key={n} className="text-sm text-zinc-300">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate">{n + 1}. {p.name}</span>
-                      <button onClick={() => setPlacesOfDay(i, (list) => list.filter((_, x) => x !== n))} aria-label={`Remove ${p.name}`} className="p-1 text-zinc-500 hover:text-rose-400 cursor-pointer">
-                        <X className="size-3.5" />
+                  <li
+                    key={`${p.name}-${p.latitude}`}
+                    {...dropAt({ day: i, index: n })}
+                    className={`rounded-lg border-t-2 text-sm text-zinc-300 ${dragged && over?.day === i && over.index === n ? 'border-emerald-400' : 'border-transparent'} ${dragged?.day === i && dragged.index === n ? 'opacity-40' : ''}`}
+                  >
+                    <div
+                      draggable
+                      onDragStart={(e) => {
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', p.name);
+                        setDragged({ day: i, index: n });
+                      }}
+                      onDragEnd={endDrag}
+                      className="flex items-center gap-1 rounded-lg hover:bg-zinc-900 cursor-grab active:cursor-grabbing"
+                    >
+                      <GripVertical className="size-4 shrink-0 text-zinc-600" aria-hidden />
+                      <span className="min-w-0 flex-1 truncate" title={p.name}>{n + 1}. {p.name}</span>
+                      <button disabled={n === 0} onClick={() => move({ day: i, index: n }, { day: i, index: n - 1 })} aria-label={`Move ${p.name} up`} className={ICON_BUTTON}>
+                        <ChevronUp className="size-4" />
+                      </button>
+                      <button disabled={n === d.places.length - 1} onClick={() => move({ day: i, index: n }, { day: i, index: n + 2 })} aria-label={`Move ${p.name} down`} className={ICON_BUTTON}>
+                        <ChevronDown className="size-4" />
+                      </button>
+                      {trip.days.length > 1 && (
+                        <select
+                          value={i}
+                          onChange={(e) => {
+                            const to = Number(e.target.value);
+                            move({ day: i, index: n }, { day: to, index: trip.days[to].places.length });
+                          }}
+                          aria-label={`Day for ${p.name}`}
+                          className="rounded-lg bg-zinc-900 border border-zinc-800 px-1.5 py-1 text-xs text-zinc-300 cursor-pointer"
+                        >
+                          {trip.days.map((_, x) => (
+                            <option key={x} value={x}>Day {x + 1}</option>
+                          ))}
+                        </select>
+                      )}
+                      <button onClick={() => setPlacesOfDay(i, (list) => list.filter((_, x) => x !== n))} aria-label={`Delete ${p.name}`} className={`${ICON_BUTTON} hover:text-rose-400`}>
+                        <Trash2 className="size-4" />
                       </button>
                     </div>
+                    <details className="pl-5">
+                      <summary className="w-fit cursor-pointer py-1 text-xs text-zinc-400 hover:text-white">
+                        {[p.time, p.fare].filter(Boolean).join(', ') || 'Add time, fare and details'}
+                      </summary>
                     <div className="mt-1 mb-3 grid grid-cols-2 gap-2">
                       {FIELDS.map(([key, label, hint, max]) => (
                         <input
@@ -257,6 +341,7 @@ export const ClientTripsPage: React.FC = () => {
                         className={`${INPUT} col-span-2`}
                       />
                     </div>
+                    </details>
                   </li>
                 ))}
               </ol>
