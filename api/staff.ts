@@ -404,6 +404,8 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
           name: text(p?.name, 200),
           category: text(p?.category, 40),
           description: text(p?.description, 1000),
+          time: text(p?.time, 60),
+          fare: text(p?.fare, 60),
           latitude: Number(p?.latitude),
           longitude: Number(p?.longitude),
           image_url: /^https:\/\/\S+$/.test(p?.image_url ?? '') ? p.image_url : null,

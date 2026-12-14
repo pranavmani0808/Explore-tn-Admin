@@ -10,7 +10,7 @@ import { staffList, staffUpdate } from '@/lib/staff-api';
 import type { DbPlace } from '@/modules/districts/district-tables-page';
 
 // A copy of the place, so a client's plan stays the same when the catalogue changes.
-type TripPlace = { name: string; category: string | null; description: string | null; latitude: number; longitude: number; image_url: string | null };
+type TripPlace = { name: string; category: string | null; description: string | null; latitude: number; longitude: number; image_url: string | null; time?: string | null; fare?: string | null };
 type Trip = { id?: string; title: string; client_name: string | null; note: string | null; interests: string[]; days: { places: TripPlace[] }[] };
 
 const EMPTY: Trip = { title: '', client_name: '', note: '', interests: [], days: [{ places: [] }] };
@@ -181,8 +181,8 @@ export const ClientTripsPage: React.FC = () => {
 
         <section aria-label="Trip plan" className="p-4 rounded-2xl bg-[#0d121a] border border-zinc-800/80 space-y-4">
           <label className="block text-xs text-zinc-400">
-            Plan title
-            <input value={trip.title} maxLength={120} onChange={(e) => setTrip({ ...trip, title: e.target.value })} placeholder="3 days in Munnar" className={`${INPUT} mt-1`} />
+            Place (the client sees "Here is your {trip.title.trim() || 'Munnar'} trip map")
+            <input value={trip.title} maxLength={120} onChange={(e) => setTrip({ ...trip, title: e.target.value })} placeholder="Munnar" className={`${INPUT} mt-1`} />
           </label>
           <label className="block text-xs text-zinc-400">
             Client name (shown on the shared page)
@@ -207,11 +207,26 @@ export const ClientTripsPage: React.FC = () => {
               </div>
               <ol className="mt-2 space-y-1">
                 {d.places.map((p, n) => (
-                  <li key={n} className="flex items-center justify-between gap-2 text-sm text-zinc-300">
-                    <span className="truncate">{n + 1}. {p.name}</span>
-                    <button onClick={() => setPlacesOfDay(i, (list) => list.filter((_, x) => x !== n))} aria-label={`Remove ${p.name}`} className="p-1 text-zinc-500 hover:text-rose-400 cursor-pointer">
-                      <X className="size-3.5" />
-                    </button>
+                  <li key={n} className="text-sm text-zinc-300">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate">{n + 1}. {p.name}</span>
+                      <button onClick={() => setPlacesOfDay(i, (list) => list.filter((_, x) => x !== n))} aria-label={`Remove ${p.name}`} className="p-1 text-zinc-500 hover:text-rose-400 cursor-pointer">
+                        <X className="size-3.5" />
+                      </button>
+                    </div>
+                    <div className="mt-1 mb-2 grid grid-cols-2 gap-2">
+                      {([['time', 'Time, e.g. 9 AM to 11 AM'], ['fare', 'Fare, e.g. ₹50 per person']] as const).map(([key, hint]) => (
+                        <input
+                          key={key}
+                          value={p[key] ?? ''}
+                          maxLength={60}
+                          onChange={(e) => setPlacesOfDay(i, (list) => list.map((x, k) => (k === n ? { ...x, [key]: e.target.value } : x)))}
+                          aria-label={`${key === 'time' ? 'Time' : 'Fare'} for ${p.name} (optional)`}
+                          placeholder={hint}
+                          className={INPUT}
+                        />
+                      ))}
+                    </div>
                   </li>
                 ))}
               </ol>
