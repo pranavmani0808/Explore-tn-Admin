@@ -4,3 +4,4 @@ const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').repla
 
 export const siteDistrictUrl = (slug: string) => `${SITE}/districts/${slug}`;
 export const sitePlaceUrl = (slugOrName: string) => `${SITE}/place/${slugify(slugOrName)}`;
+export const siteTripUrl = (id: string) => `${SITE}/trip/${id}`;

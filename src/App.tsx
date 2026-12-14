@@ -10,6 +10,7 @@ import { DashboardPage } from '@/modules/dashboard/dashboard-page';
 import { DistrictsPage } from '@/modules/districts/districts-page';
 import { DistrictTablesPage } from '@/modules/districts/district-tables-page';
 import { PlacesPage } from '@/modules/places/places-page';
+import { ClientTripsPage } from '@/modules/trips/client-trips-page';
 import { KodaikanalPage } from '@/modules/places/kodaikanal-page';
 import { SuggestionsPage } from '@/modules/suggestions/suggestions-page';
 import { MapIntelligencePage } from '@/modules/map-intelligence/map-intelligence-page';
@@ -79,6 +80,14 @@ export function App() {
             element={
               <ProtectedRoute requiredPermission="manage_places" breadcrumbs={['Discovery', 'Global Places Catalog']}>
                 <PlacesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/trips"
+            element={
+              <ProtectedRoute requiredPermission="manage_places" breadcrumbs={['Discovery', 'Client Trip Plans']}>
+                <ClientTripsPage />
               </ProtectedRoute>
             }
           />
