@@ -73,6 +73,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onCloseMobile }) => {
         { name: 'District-Wise Tables (38)', path: '/districts/tables', icon: Table, permission: 'manage_districts', badge: '38' },
         { name: 'All 38 Districts', path: '/districts', icon: Map, permission: 'manage_districts' },
         { name: 'Global Places Catalog', path: '/places', icon: Globe, permission: 'manage_places' },
+        { name: 'Client Trip Plans', path: '/trips', icon: Compass, permission: 'manage_places' },
         { name: 'Kodaikanal POIs', path: '/places/kodaikanal', icon: Mountain, permission: 'manage_kodai_pois', badge: '30 POIs' },
         { name: 'Place Suggestions & Scout Reviews', path: '/suggestions', icon: Sparkles, permission: 'manage_suggestions' },
         { name: 'Map Intelligence & Bounds', path: '/map-intelligence', icon: Map, permission: 'manage_map_intelligence' },

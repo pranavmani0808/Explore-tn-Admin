@@ -24,7 +24,7 @@ const EVENT_HOST = 'event_host'; // must match the Events host portal and the pl
 const STAFF_ROLES = new Set(['super_admin', 'admin', 'content_manager', 'event_moderator', 'community_moderator', 'organizer_manager', 'ai_admin', 'analyst', 'support_agent', 'system_admin']);
 const TRAVELER_ROLES = new Set(['explorer', 'scout', 'organizer']);
 const ACCOUNT_STATUSES = new Set(['active', 'suspended', 'pending']);
-const PLACE_TABLES = ['ariyalur', 'chengalpattu', 'chennai', 'coimbatore', 'cuddalore', 'dharmapuri', 'dindigul', 'erode', 'kallakurichi', 'kancheepuram', 'karur', 'krishnagiri', 'madurai', 'mayiladuthurai', 'nagapattinam', 'namakkal', 'nilgiris', 'perambalur', 'pudukkottai', 'ramanathapuram', 'ranipet', 'salem', 'sivaganga', 'tenkasi', 'thanjavur', 'theni', 'tiruchirappalli', 'tirunelveli', 'tirupattur', 'tiruppur', 'tiruvannamalai', 'tiruvarur', 'thoothukudi', 'vellore', 'viluppuram', 'virudhunagar', 'kanniyakumari', 'tiruvallur'].map((d) => `places_${d}`);
+const PLACE_TABLES = ['ariyalur', 'chengalpattu', 'chennai', 'coimbatore', 'cuddalore', 'dharmapuri', 'dindigul', 'erode', 'kallakurichi', 'kancheepuram', 'karur', 'krishnagiri', 'madurai', 'mayiladuthurai', 'nagapattinam', 'namakkal', 'nilgiris', 'perambalur', 'pudukkottai', 'ramanathapuram', 'ranipet', 'salem', 'sivaganga', 'tenkasi', 'thanjavur', 'theni', 'tiruchirappalli', 'tirunelveli', 'tirupattur', 'tiruppur', 'tiruvannamalai', 'tiruvarur', 'thoothukudi', 'vellore', 'viluppuram', 'virudhunagar', 'kanniyakumari', 'tiruvallur', 'idukki'].map((d) => `places_${d}`);
 
 const need = (cond: unknown, message: string) => {
   if (!cond) throw new HttpError(400, message);
@@ -321,9 +321,13 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
     permission: 'manage_places',
     list: async ({ db }) => {
       const perTable = await Promise.all(
-        PLACE_TABLES.map(async (t) =>
-          (await rows(db.from(t).select('id, name, slug, category, sub_category, description, address, latitude, longitude, rating, entry_fee, timings, best_season, image_url, is_verified').order('name'))).map((r: any) => ({ ...r, district: t.slice('places_'.length) })),
-        ),
+        PLACE_TABLES.map(async (t) => {
+          const { data, error } = await db.from(t).select('id, name, slug, category, sub_category, description, address, latitude, longitude, rating, entry_fee, timings, best_season, image_url, is_verified').order('name');
+          // A table whose migration has not run yet must not take the other districts down.
+          if (error?.code === 'PGRST205') return [];
+          if (error) throw new HttpError(500, error.message);
+          return data.map((r: any) => ({ ...r, district: t.slice('places_'.length) }));
+        }),
       );
       return perTable.flat();
     },
@@ -378,6 +382,50 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
       const updated = await rows(db.from(table).update({ image_url: image, updated_at: new Date().toISOString() }).eq('id', body.id).select(cols).single());
       await audit(ctx, image ? 'PLACE_IMAGE_SET' : 'PLACE_IMAGE_REMOVED', 'place', body.id, updated.name, { district: body.district, image_url: image });
       return { ...updated, district: body.district };
+    },
+  },
+
+  // Trip plans built for a client. The public site shows one at /trip/<id> to anyone who has the link.
+  trips: {
+    permission: 'manage_places',
+    list: ({ db }) => rows(db.from('client_trips').select('*').order('updated_at', { ascending: false })),
+    update: async (ctx) => {
+      const { db, body, staff } = ctx;
+      if (body.action === 'delete') {
+        need(body.id, 'id is required');
+        const gone = await rows(db.from('client_trips').delete().eq('id', body.id).select('id, title').single());
+        await audit(ctx, 'CLIENT_TRIP_DELETED', 'client_trip', gone.id, gone.title, {});
+        return gone;
+      }
+      const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+      need(Array.isArray(body.days) && body.days.length <= 30, 'A plan can have up to 30 days');
+      const days = body.days.map((d: any) => ({
+        places: (Array.isArray(d?.places) ? d.places : []).slice(0, 30).map((p: any) => ({
+          name: text(p?.name, 200),
+          category: text(p?.category, 40),
+          description: text(p?.description, 1000),
+          latitude: Number(p?.latitude),
+          longitude: Number(p?.longitude),
+          image_url: /^https:\/\/\S+$/.test(p?.image_url ?? '') ? p.image_url : null,
+        })),
+      }));
+      const places = days.flatMap((d: any) => d.places);
+      need(places.length, 'Add at least one place');
+      need(places.every((p: any) => p.name && Number.isFinite(p.latitude) && Number.isFinite(p.longitude)), 'Every place needs a name and a location');
+      const trip = {
+        title: text(body.title, 120),
+        client_name: text(body.client_name, 120),
+        note: text(body.note, 2000),
+        interests: Array.isArray(body.interests) ? body.interests.map(String).slice(0, 20) : [],
+        days,
+        updated_at: new Date().toISOString(),
+      };
+      need(trip.title, 'Title is required');
+      const saved = body.id
+        ? await rows(db.from('client_trips').update(trip).eq('id', body.id).select('*').single())
+        : await rows(db.from('client_trips').insert({ ...trip, created_by: staff.email }).select('*').single());
+      await audit(ctx, body.id ? 'CLIENT_TRIP_UPDATED' : 'CLIENT_TRIP_CREATED', 'client_trip', saved.id, saved.title, {});
+      return saved;
     },
   },
 
