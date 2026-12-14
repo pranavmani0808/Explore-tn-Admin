@@ -22,6 +22,7 @@ export type DbPlace = {
   entry_fee: string | null;
   timings: string | null;
   best_season: string | null;
+  tags?: string[] | null;
   image_url: string | null;
   is_verified: boolean;
 };

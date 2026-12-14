@@ -10,11 +10,32 @@ import { staffList, staffUpdate } from '@/lib/staff-api';
 import type { DbPlace } from '@/modules/districts/district-tables-page';
 
 // A copy of the place, so a client's plan stays the same when the catalogue changes.
-type TripPlace = { name: string; category: string | null; description: string | null; latitude: number; longitude: number; image_url: string | null; time?: string | null; fare?: string | null };
+type TripPlace = { name: string; category: string | null; description: string | null; latitude: number; longitude: number; image_url: string | null; time?: string | null; fare?: string | null; hours?: string | null; address?: string | null; highlights?: string[] };
 type Trip = { id?: string; title: string; client_name: string | null; note: string | null; interests: string[]; days: { places: TripPlace[] }[] };
 
 const EMPTY: Trip = { title: '', client_name: '', note: '', interests: [], days: [{ places: [] }] };
 const INPUT = 'w-full rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-emerald-500';
+
+// The catalogue gives this to every place nobody has checked, so it is not a real opening time.
+const PLACEHOLDER_HOURS = '6:00 AM – 6:00 PM';
+const FIELDS = [
+  ['time', 'Visit time', 'Visit time, e.g. 9 AM to 11 AM', 60],
+  ['fare', 'Fare', 'Fare, e.g. ₹50 per person', 60],
+  ['hours', 'Opening hours', 'Opening hours', 80],
+] as const;
+
+const toTripPlace = (p: Omit<DbPlace, 'latitude' | 'longitude'> & { latitude: number; longitude: number }): TripPlace => ({
+  name: p.name,
+  category: p.category,
+  description: p.description,
+  latitude: p.latitude,
+  longitude: p.longitude,
+  image_url: p.image_url,
+  hours: p.timings === PLACEHOLDER_HOURS ? null : p.timings,
+  address: p.address,
+  // Search keywords such as "shola_forest" sit in the same column as real highlights.
+  highlights: (p.tags ?? []).filter((t) => !/^[a-z0-9_]+$/.test(t)),
+});
 
 function findCentre(q: string): { names: string[]; centre: Centre | null } {
   const n = q.trim().toLowerCase();
@@ -161,7 +182,7 @@ export const ClientTripsPage: React.FC = () => {
                         disabled={isAdded(p)}
                         aria-label={`Add ${p.name} to day ${day + 1}`}
                         onClick={() =>
-                          setPlacesOfDay(day, (list) => [...list, { name: p.name, category: p.category, description: p.description, latitude: p.latitude, longitude: p.longitude, image_url: p.image_url }])
+                          setPlacesOfDay(day, (list) => [...list, toTripPlace(p)])
                         }
                       >
                         {isAdded(p) ? 'Added' : `Add to day ${day + 1}`}
@@ -181,7 +202,7 @@ export const ClientTripsPage: React.FC = () => {
 
         <section aria-label="Trip plan" className="p-4 rounded-2xl bg-[#0d121a] border border-zinc-800/80 space-y-4">
           <label className="block text-xs text-zinc-400">
-            Place (the client sees "Here is your {trip.title.trim() || 'Munnar'} trip map")
+            Place (the client sees "Here is your Munnar trip map")
             <input value={trip.title} maxLength={120} onChange={(e) => setTrip({ ...trip, title: e.target.value })} placeholder="Munnar" className={`${INPUT} mt-1`} />
           </label>
           <label className="block text-xs text-zinc-400">
@@ -214,18 +235,27 @@ export const ClientTripsPage: React.FC = () => {
                         <X className="size-3.5" />
                       </button>
                     </div>
-                    <div className="mt-1 mb-2 grid grid-cols-2 gap-2">
-                      {([['time', 'Time, e.g. 9 AM to 11 AM'], ['fare', 'Fare, e.g. ₹50 per person']] as const).map(([key, hint]) => (
+                    <div className="mt-1 mb-3 grid grid-cols-2 gap-2">
+                      {FIELDS.map(([key, label, hint, max]) => (
                         <input
                           key={key}
                           value={p[key] ?? ''}
-                          maxLength={60}
+                          maxLength={max}
                           onChange={(e) => setPlacesOfDay(i, (list) => list.map((x, k) => (k === n ? { ...x, [key]: e.target.value } : x)))}
-                          aria-label={`${key === 'time' ? 'Time' : 'Fare'} for ${p.name} (optional)`}
+                          aria-label={`${label} for ${p.name} (optional)`}
                           placeholder={hint}
-                          className={INPUT}
+                          className={`${INPUT} ${key === 'hours' ? 'col-span-2' : ''}`}
                         />
                       ))}
+                      <textarea
+                        value={p.description ?? ''}
+                        maxLength={1000}
+                        rows={2}
+                        onChange={(e) => setPlacesOfDay(i, (list) => list.map((x, k) => (k === n ? { ...x, description: e.target.value } : x)))}
+                        aria-label={`Details of ${p.name}`}
+                        placeholder="Details the client should know"
+                        className={`${INPUT} col-span-2`}
+                      />
                     </div>
                   </li>
                 ))}

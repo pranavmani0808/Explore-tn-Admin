@@ -322,7 +322,7 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
     list: async ({ db }) => {
       const perTable = await Promise.all(
         PLACE_TABLES.map(async (t) => {
-          const { data, error } = await db.from(t).select('id, name, slug, category, sub_category, description, address, latitude, longitude, rating, entry_fee, timings, best_season, image_url, is_verified').order('name');
+          const { data, error } = await db.from(t).select('id, name, slug, category, sub_category, description, address, latitude, longitude, rating, entry_fee, timings, best_season, tags, image_url, is_verified').order('name');
           // A table whose migration has not run yet must not take the other districts down.
           if (error?.code === 'PGRST205') return [];
           if (error) throw new HttpError(500, error.message);
@@ -406,6 +406,9 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
           description: text(p?.description, 1000),
           time: text(p?.time, 60),
           fare: text(p?.fare, 60),
+          hours: text(p?.hours, 80),
+          address: text(p?.address, 300),
+          highlights: (Array.isArray(p?.highlights) ? p.highlights : []).map((h: unknown) => text(h, 80)).filter(Boolean).slice(0, 6),
           latitude: Number(p?.latitude),
           longitude: Number(p?.longitude),
           image_url: /^https:\/\/\S+$/.test(p?.image_url ?? '') ? p.image_url : null,
