@@ -65,7 +65,7 @@ export const AlertsPage: React.FC = () => {
       render: (a) => (
         <div>
           <p className="font-bold text-white">{a.title}</p>
-          <p className="text-[10px] font-mono text-zinc-500">
+          <p className="text-xs font-mono text-zinc-500">
             {a.district} · {a.alert_type}
           </p>
         </div>
@@ -74,21 +74,21 @@ export const AlertsPage: React.FC = () => {
     {
       key: 'severity',
       header: 'Severity',
-      render: (a) => <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${SEVERITY_STYLE[a.severity] ?? ''}`}>{a.severity}</span>,
+      render: (a) => <span className={`text-xs font-mono font-bold px-2 py-0.5 rounded border ${SEVERITY_STYLE[a.severity] ?? ''}`}>{a.severity}</span>,
     },
     {
       key: 'expires',
       header: 'Expires',
-      render: (a) => <span className="font-mono text-[11px] text-zinc-400">{a.expires_at ? new Date(a.expires_at).toLocaleString() : 'No end date'}</span>,
+      render: (a) => <span className="font-mono text-xs text-zinc-400">{a.expires_at ? new Date(a.expires_at).toLocaleString() : 'No end date'}</span>,
     },
     {
       key: 'active',
       header: 'Shown on site',
       render: (a) =>
         a.active ? (
-          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">ACTIVE</span>
+          <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">ACTIVE</span>
         ) : (
-          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-zinc-800 text-zinc-400 border border-zinc-700">OFF</span>
+          <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-zinc-800 text-zinc-400 border border-zinc-700">OFF</span>
         ),
     },
     {
@@ -145,7 +145,7 @@ export const AlertsPage: React.FC = () => {
 const field = 'w-full h-9 px-3 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500';
 const Field: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
   <label className="block space-y-1">
-    <span className="text-[10px] font-mono uppercase text-zinc-400">{label}</span>
+    <span className="text-xs font-mono uppercase text-zinc-400">{label}</span>
     {children}
   </label>
 );

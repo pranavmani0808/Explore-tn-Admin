@@ -82,14 +82,14 @@ export const DistrictTablesPage: React.FC = () => {
       render: (p) => (
         <div>
           <p className="font-bold text-white">{p.name}</p>
-          <p className="text-[10px] font-mono text-zinc-500">{p.sub_category || p.address || '—'}</p>
+          <p className="text-xs font-mono text-zinc-500">{p.sub_category || p.address || '—'}</p>
         </div>
       ),
     },
     {
       key: 'category',
       header: 'Category',
-      render: (p) => <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-300">{p.category}</span>,
+      render: (p) => <span className="text-xs font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-300">{p.category}</span>,
     },
     {
       key: 'rating',
@@ -99,16 +99,16 @@ export const DistrictTablesPage: React.FC = () => {
     {
       key: 'timings',
       header: 'Hours',
-      render: (p) => <span className="font-mono text-[11px] text-zinc-400">{p.timings || '—'}</span>,
+      render: (p) => <span className="font-mono text-xs text-zinc-400">{p.timings || '—'}</span>,
     },
     {
       key: 'verified',
       header: 'Verified',
       render: (p) =>
         p.is_verified ? (
-          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">VERIFIED</span>
+          <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">VERIFIED</span>
         ) : (
-          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-zinc-800 text-zinc-400 border border-zinc-700">UNVERIFIED</span>
+          <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-zinc-800 text-zinc-400 border border-zinc-700">UNVERIFIED</span>
         ),
     },
     {
@@ -157,7 +157,7 @@ export const DistrictTablesPage: React.FC = () => {
       {error && <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs">{error}</div>}
 
       <div className="p-3 rounded-2xl bg-[#0d121a] border border-zinc-800/80">
-        <label className="block text-[10px] font-mono uppercase text-zinc-400 font-bold mb-2">Select district ({districts.length}):</label>
+        <label className="block text-xs font-mono uppercase text-zinc-400 font-bold mb-2">Select district ({districts.length}):</label>
         <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto pr-1">
           {districts.map((d) => (
             <button
@@ -209,7 +209,7 @@ const field = 'w-full h-9 px-3 rounded-xl bg-zinc-900 border border-zinc-800 tex
 
 const Field: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
   <label className="block space-y-1">
-    <span className="text-[10px] font-mono uppercase text-zinc-400">{label}</span>
+    <span className="text-xs font-mono uppercase text-zinc-400">{label}</span>
     {children}
   </label>
 );

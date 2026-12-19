@@ -38,7 +38,7 @@ export const ReviewsPage: React.FC = () => {
       render: (r) => (
         <div>
           <p className="font-bold text-white">{r.place_name}</p>
-          <p className="text-[10px] font-mono text-zinc-500">{r.district}</p>
+          <p className="text-xs font-mono text-zinc-500">{r.district}</p>
         </div>
       ),
     },
@@ -48,7 +48,7 @@ export const ReviewsPage: React.FC = () => {
       key: 'status',
       header: 'Status',
       render: (r) => (
-        <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border uppercase ${STATUS_STYLE[r.status] || 'bg-zinc-800 text-zinc-300'}`}>{r.status}</span>
+        <span className={`text-xs font-mono font-bold px-2 py-0.5 rounded border uppercase ${STATUS_STYLE[r.status] || 'bg-zinc-800 text-zinc-300'}`}>{r.status}</span>
       ),
     },
     {
@@ -57,11 +57,11 @@ export const ReviewsPage: React.FC = () => {
       className: 'text-right',
       render: (r) =>
         r.status === 'hidden' ? (
-          <button onClick={() => setStatus(r, 'published')} className="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] text-zinc-200 cursor-pointer">
+          <button onClick={() => setStatus(r, 'published')} className="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-200 cursor-pointer">
             Publish
           </button>
         ) : (
-          <button onClick={() => setStatus(r, 'hidden')} className="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-[11px] text-rose-300 cursor-pointer">
+          <button onClick={() => setStatus(r, 'hidden')} className="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-xs text-rose-300 cursor-pointer">
             Hide
           </button>
         ),

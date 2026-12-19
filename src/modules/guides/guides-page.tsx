@@ -17,7 +17,7 @@ export const GuidesPage: React.FC = () => {
       render: (g) => (
         <div>
           <p className="font-bold text-white">{g.title}</p>
-          <p className="text-[10px] font-mono text-emerald-400">{g.district} · {g.words} words</p>
+          <p className="text-xs font-mono text-emerald-400">{g.district} · {g.words} words</p>
         </div>
       ),
     },
@@ -25,7 +25,7 @@ export const GuidesPage: React.FC = () => {
       key: 'status',
       header: 'Editorial Status',
       render: () => (
-        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+        <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
           PUBLISHED
         </span>
       ),
@@ -33,7 +33,7 @@ export const GuidesPage: React.FC = () => {
     {
       key: 'date',
       header: 'Published Date',
-      render: (g) => <span className="font-mono text-[11px] text-zinc-400">{g.date}</span>,
+      render: (g) => <span className="font-mono text-xs text-zinc-400">{g.date}</span>,
     },
   ];
 

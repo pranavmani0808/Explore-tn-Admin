@@ -162,11 +162,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onCloseMobile }) => {
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="text-sm font-bold tracking-tight text-white">ExploreTN</span>
-                <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-500 text-black">
+                <span className="text-xs font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-500 text-black">
                   Staff
                 </span>
               </div>
-              <p className="text-[10px] text-zinc-400 font-mono">Operations Center</p>
+              <p className="text-xs text-zinc-400 font-mono">Operations Center</p>
             </div>
           </div>
         </div>
@@ -184,7 +184,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onCloseMobile }) => {
 
             return (
               <div key={group.groupName} className="space-y-1">
-                <div className="px-3 pb-1 text-[10px] font-extrabold tracking-wider text-zinc-500 uppercase">
+                <div className="px-3 pb-1 text-xs font-extrabold tracking-wider text-zinc-500 uppercase">
                   {group.groupName}
                 </div>
                 {visibleItems.map((item) => {
@@ -208,7 +208,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onCloseMobile }) => {
                         <span className="truncate">{item.name}</span>
                       </div>
                       {item.badge && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded-full font-mono bg-zinc-800 text-zinc-300 border border-zinc-700/60">
+                        <span className="text-xs px-1.5 py-0.5 rounded-full font-mono bg-zinc-800 text-zinc-300 border border-zinc-700/60">
                           {item.badge}
                         </span>
                       )}
@@ -229,7 +229,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onCloseMobile }) => {
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-zinc-200 truncate">{user?.name || 'Staff User'}</p>
-                <p className="text-[10px] text-zinc-400 font-mono truncate">{user?.role || 'Staff'}</p>
+                <p className="text-xs text-zinc-400 font-mono truncate">{user?.role || 'Staff'}</p>
               </div>
             </div>
             <button
@@ -245,7 +245,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onCloseMobile }) => {
             href={SITE}
             target="_blank"
             rel="noreferrer"
-            className="flex items-center justify-center gap-1.5 mt-2 py-1.5 text-[10px] text-zinc-400 hover:text-zinc-200 transition-colors"
+            className="flex items-center justify-center gap-1.5 mt-2 py-1.5 text-xs text-zinc-400 hover:text-zinc-200 transition-colors"
           >
             <span>Open Public ExploreTN</span>
             <ExternalLink className="size-3" />

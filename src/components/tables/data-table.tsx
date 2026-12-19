@@ -74,7 +74,7 @@ export function DataTable<T extends { id?: string | number }>({
       <div className="rounded-xl border border-zinc-800/80 bg-[#0d121a] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-zinc-900/60 border-b border-zinc-800 text-zinc-400 font-mono uppercase text-[10px] tracking-wider">
+            <thead className="bg-zinc-900/60 border-b border-zinc-800 text-zinc-400 font-mono uppercase text-xs tracking-wider">
               <tr>
                 {columns.map((col) => (
                   <th key={col.key} className={`py-2.5 px-3.5 font-bold ${col.className || ''}`}>
@@ -118,7 +118,7 @@ export function DataTable<T extends { id?: string | number }>({
         </div>
 
         {/* Server Pagination Footer */}
-        <div className="flex items-center justify-between px-3.5 py-2.5 bg-zinc-900/40 border-t border-zinc-800/80 text-[11px] font-mono text-zinc-400">
+        <div className="flex items-center justify-between px-3.5 py-2.5 bg-zinc-900/40 border-t border-zinc-800/80 text-xs font-mono text-zinc-400">
           <div>
             Showing <span className="text-zinc-200 font-bold">{data.length > 0 ? (currentPage - 1) * pageSize + 1 : 0}</span> to{' '}
             <span className="text-zinc-200 font-bold">{Math.min(currentPage * pageSize, totalCount)}</span> of{' '}

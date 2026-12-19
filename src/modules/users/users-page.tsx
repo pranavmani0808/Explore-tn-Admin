@@ -130,7 +130,7 @@ export const UsersPage: React.FC = () => {
       render: (u) => (
         <div>
           <p className="font-bold text-white">{u.name}</p>
-          <p className="text-[10px] font-mono text-zinc-400">{u.email}</p>
+          <p className="text-xs font-mono text-zinc-400">{u.email}</p>
         </div>
       ),
     },
@@ -142,7 +142,7 @@ export const UsersPage: React.FC = () => {
         const isStaff = isStaffRole(u.role);
         return (
           <span
-            className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
+            className={`text-xs font-mono font-bold px-2 py-0.5 rounded border ${
               isSuper
                 ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                 : isStaff
@@ -162,7 +162,7 @@ export const UsersPage: React.FC = () => {
         const isActive = u.status === 'ACTIVE';
         return (
           <span
-            className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${
+            className={`text-xs font-mono font-bold px-2 py-0.5 rounded ${
               isActive ? 'text-emerald-400 bg-emerald-500/10' : 'text-rose-400 bg-rose-500/10'
             }`}
           >
@@ -176,9 +176,9 @@ export const UsersPage: React.FC = () => {
       key: 'created',
       header: 'Registered',
       render: (u) => (
-        <div className="font-mono text-[11px] text-zinc-400">
+        <div className="font-mono text-xs text-zinc-400">
           <p>{u.created}</p>
-          <p className="text-[10px] text-zinc-500">{u.source === 'main site' ? `Main site · last sign-in ${u.lastSignIn}` : 'Database only'}</p>
+          <p className="text-xs text-zinc-500">{u.source === 'main site' ? `Main site · last sign-in ${u.lastSignIn}` : 'Database only'}</p>
         </div>
       ),
     },
@@ -187,7 +187,7 @@ export const UsersPage: React.FC = () => {
       header: 'Actions',
       className: 'text-right',
       render: (u) => {
-        if (u.id === me?.id) return <span className="text-[10px] font-mono text-zinc-500">You</span>;
+        if (u.id === me?.id) return <span className="text-xs font-mono text-zinc-500">You</span>;
         if (isStaffRole(u.role) && !canManageStaff) return null;
         return (
         <div className="flex items-center justify-end gap-1.5">

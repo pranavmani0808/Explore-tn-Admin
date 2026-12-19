@@ -33,19 +33,19 @@ export const MapIntelligencePage: React.FC = () => {
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="p-4 rounded-2xl bg-[#0d121a] border border-zinc-800">
-          <p className="text-[10px] font-mono text-zinc-500 uppercase">Geocoded Entities</p>
+          <p className="text-xs font-mono text-zinc-500 uppercase">Geocoded Entities</p>
           <p className="text-lg font-bold text-white mt-1">{gisStats.totalGeocoded.toLocaleString()}</p>
         </div>
         <div className="p-4 rounded-2xl bg-[#0d121a] border border-zinc-800">
-          <p className="text-[10px] font-mono text-zinc-500 uppercase">Geospatial Anomalies</p>
+          <p className="text-xs font-mono text-zinc-500 uppercase">Geospatial Anomalies</p>
           <p className="text-lg font-bold text-emerald-400 mt-1">0 Anomalies Detected</p>
         </div>
         <div className="p-4 rounded-2xl bg-[#0d121a] border border-zinc-800">
-          <p className="text-[10px] font-mono text-zinc-500 uppercase">Spatial Precision</p>
+          <p className="text-xs font-mono text-zinc-500 uppercase">Spatial Precision</p>
           <p className="text-lg font-bold text-teal-400 mt-1">High (GPS WGS84)</p>
         </div>
         <div className="p-4 rounded-2xl bg-[#0d121a] border border-zinc-800">
-          <p className="text-[10px] font-mono text-zinc-500 uppercase">State Bounding Box</p>
+          <p className="text-xs font-mono text-zinc-500 uppercase">State Bounding Box</p>
           <p className="text-xs font-mono text-zinc-300 mt-2">TN Enclosed ✓</p>
         </div>
       </div>

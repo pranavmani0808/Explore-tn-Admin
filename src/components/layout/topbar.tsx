@@ -77,7 +77,7 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, breadcrumbs = [
           </div>
           <div className="hidden xl:block text-left">
             <p className="text-xs font-semibold text-zinc-200 leading-tight">{user?.name || 'Admin User'}</p>
-            <p className="text-[10px] text-zinc-400 font-mono leading-tight">{user?.role || 'Staff'}</p>
+            <p className="text-xs text-zinc-400 font-mono leading-tight">{user?.role || 'Staff'}</p>
           </div>
         </div>
       </div>

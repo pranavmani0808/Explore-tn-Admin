@@ -53,32 +53,32 @@ export const SuggestionsPage: React.FC = () => {
       render: (s) => (
         <div>
           <p className="font-bold text-white">{s.name}</p>
-          <p className="text-[10px] font-mono text-emerald-400">{[s.district, s.category].filter(Boolean).join(' · ')}</p>
-          {s.description && <p className="text-[11px] text-zinc-400 max-w-md truncate">{s.description}</p>}
+          <p className="text-xs font-mono text-emerald-400">{[s.district, s.category].filter(Boolean).join(' · ')}</p>
+          {s.description && <p className="text-xs text-zinc-400 max-w-md truncate">{s.description}</p>}
         </div>
       ),
     },
     {
       key: 'submitter',
       header: 'Submitted By',
-      render: (s) => <p className="text-[11px] font-mono text-zinc-400">{s.user_email || 'Anonymous'}</p>,
+      render: (s) => <p className="text-xs font-mono text-zinc-400">{s.user_email || 'Anonymous'}</p>,
     },
     {
       key: 'status',
       header: 'Status',
       render: (s) => (
         <div>
-          <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border uppercase ${BADGE[s.status] || 'bg-zinc-800 text-zinc-300'}`}>
+          <span className={`text-xs font-mono font-bold px-2 py-0.5 rounded border uppercase ${BADGE[s.status] || 'bg-zinc-800 text-zinc-300'}`}>
             {s.status}
           </span>
-          {s.reviewed_by && <p className="text-[10px] font-mono text-zinc-500 mt-1">by {s.reviewed_by}</p>}
+          {s.reviewed_by && <p className="text-xs font-mono text-zinc-500 mt-1">by {s.reviewed_by}</p>}
         </div>
       ),
     },
     {
       key: 'created_at',
       header: 'Date',
-      render: (s) => <span className="font-mono text-[11px] text-zinc-400">{(s.created_at || '').split('T')[0]}</span>,
+      render: (s) => <span className="font-mono text-xs text-zinc-400">{(s.created_at || '').split('T')[0]}</span>,
     },
     {
       key: 'actions',

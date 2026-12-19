@@ -31,19 +31,19 @@ export const AnalyticsPage: React.FC = () => {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="p-4 rounded-2xl bg-[#0d121a] border border-zinc-800">
-          <p className="text-[10px] font-mono text-zinc-500 uppercase">Monthly Active Travelers</p>
+          <p className="text-xs font-mono text-zinc-500 uppercase">Monthly Active Travelers</p>
           <p className="text-xl font-bold text-white mt-1">142,800</p>
         </div>
         <div className="p-4 rounded-2xl bg-[#0d121a] border border-zinc-800">
-          <p className="text-[10px] font-mono text-zinc-500 uppercase">Page Views (Tamil Nadu Catalog)</p>
+          <p className="text-xs font-mono text-zinc-500 uppercase">Page Views (Tamil Nadu Catalog)</p>
           <p className="text-xl font-bold text-emerald-400 mt-1">840,120</p>
         </div>
         <div className="p-4 rounded-2xl bg-[#0d121a] border border-zinc-800">
-          <p className="text-[10px] font-mono text-zinc-500 uppercase">Saved Itineraries</p>
+          <p className="text-xs font-mono text-zinc-500 uppercase">Saved Itineraries</p>
           <p className="text-xl font-bold text-teal-400 mt-1">19,450</p>
         </div>
         <div className="p-4 rounded-2xl bg-[#0d121a] border border-zinc-800">
-          <p className="text-[10px] font-mono text-zinc-500 uppercase">Avg Engagement Time</p>
+          <p className="text-xs font-mono text-zinc-500 uppercase">Avg Engagement Time</p>
           <p className="text-xl font-bold text-cyan-400 mt-1">4m 28s</p>
         </div>
       </div>

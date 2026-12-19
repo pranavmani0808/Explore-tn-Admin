@@ -86,9 +86,9 @@ export const PlacesPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-1.5">
             <span className="font-bold text-white">{p.name}</span>
-            {p.tamilName && <span className="text-[10px] text-zinc-500">({p.tamilName})</span>}
+            {p.tamilName && <span className="text-xs text-zinc-500">({p.tamilName})</span>}
           </div>
-          <p className="text-[10px] font-mono text-zinc-500">{p.district}</p>
+          <p className="text-xs font-mono text-zinc-500">{p.district}</p>
         </div>
       ),
     },
@@ -96,7 +96,7 @@ export const PlacesPage: React.FC = () => {
       key: 'category',
       header: 'Category',
       render: (p) => (
-        <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-zinc-800 text-zinc-300">
+        <span className="font-mono text-xs px-2 py-0.5 rounded bg-zinc-800 text-zinc-300">
           {p.category}
         </span>
       ),
@@ -104,15 +104,15 @@ export const PlacesPage: React.FC = () => {
     {
       key: 'coordinates',
       header: 'Coordinates',
-      render: (p) => <span className="font-mono text-[11px] text-zinc-400">{p.coordinates}</span>,
+      render: (p) => <span className="font-mono text-xs text-zinc-400">{p.coordinates}</span>,
     },
     {
       key: 'timings',
       header: 'Hours & Fee',
       render: (p) => (
         <div>
-          <p className="font-mono text-[11px] text-zinc-300">{p.timings || '06:00 AM – 08:00 PM'}</p>
-          <p className="font-mono text-[10px] text-emerald-400">{p.entryFee || 'Free'}</p>
+          <p className="font-mono text-xs text-zinc-300">{p.timings || '06:00 AM – 08:00 PM'}</p>
+          <p className="font-mono text-xs text-emerald-400">{p.entryFee || 'Free'}</p>
         </div>
       ),
     },
@@ -120,7 +120,7 @@ export const PlacesPage: React.FC = () => {
       key: 'status',
       header: 'Status',
       render: (p) => (
-        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+        <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
           {p.status}
         </span>
       ),
@@ -129,7 +129,7 @@ export const PlacesPage: React.FC = () => {
       key: 'verification',
       header: 'Verification',
       render: (p) => (
-        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-teal-500/10 text-teal-400">
+        <span className="text-xs font-mono px-2 py-0.5 rounded bg-teal-500/10 text-teal-400">
           {p.verification}
         </span>
       ),

@@ -92,7 +92,7 @@ export const LoginPage: React.FC = () => {
         </div>
 
         {/* Informational Notice */}
-        <div className="mb-5 p-3 rounded-xl bg-zinc-900/60 border border-zinc-800/80 text-[11px] text-zinc-400 leading-relaxed font-mono">
+        <div className="mb-5 p-3 rounded-xl bg-zinc-900/60 border border-zinc-800/80 text-xs text-zinc-400 leading-relaxed font-mono">
           <strong className="text-zinc-200">RESTRICTED ACCESS:</strong> Authorized staff & administrators only. Traveler & event organizer accounts will be rejected.
         </div>
 
@@ -113,7 +113,7 @@ export const LoginPage: React.FC = () => {
         {/* Form */}
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
-            <label className="block text-[10px] font-mono uppercase tracking-wider text-zinc-400 font-bold mb-1">
+            <label className="block text-xs font-mono uppercase tracking-wider text-zinc-400 font-bold mb-1">
               Staff Email Address
             </label>
             <div className="relative">
@@ -131,13 +131,13 @@ export const LoginPage: React.FC = () => {
 
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 font-bold">
+              <label className="text-xs font-mono uppercase tracking-wider text-zinc-400 font-bold">
                 Password
               </label>
               <button
                 type="button"
                 onClick={handleForgotPassword}
-                className="text-[10px] font-mono text-emerald-400 hover:underline cursor-pointer"
+                className="text-xs font-mono text-emerald-400 hover:underline cursor-pointer"
               >
                 Forgot Password?
               </button>
@@ -166,7 +166,7 @@ export const LoginPage: React.FC = () => {
         </form>
 
         {/* Footer */}
-        <div className="mt-6 pt-4 border-t border-zinc-800/80 text-center text-[10px] font-mono text-zinc-500">
+        <div className="mt-6 pt-4 border-t border-zinc-800/80 text-center text-xs font-mono text-zinc-500">
           ExploreTN Platform Architecture · Shared RBAC & Telemetry
         </div>
       </div>
