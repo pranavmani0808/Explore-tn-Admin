@@ -24,7 +24,7 @@ export const AuditPage: React.FC = () => {
       render: (l) => (
         <div>
           <p className="font-bold text-white">{l.performed_by}</p>
-          <p className="text-[10px] font-mono text-zinc-500">{l.role}</p>
+          <p className="text-xs font-mono text-zinc-500">{l.role}</p>
         </div>
       ),
     },
@@ -32,7 +32,7 @@ export const AuditPage: React.FC = () => {
       key: 'action',
       header: 'Action',
       render: (l) => (
-        <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">{l.action}</span>
+        <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">{l.action}</span>
       ),
     },
     {
@@ -41,7 +41,7 @@ export const AuditPage: React.FC = () => {
       render: (l) => (
         <div>
           <p className="text-zinc-300 font-medium">{l.entity_name || l.entity_id}</p>
-          <p className="text-[10px] font-mono text-zinc-500">{l.entity_type}</p>
+          <p className="text-xs font-mono text-zinc-500">{l.entity_type}</p>
         </div>
       ),
     },

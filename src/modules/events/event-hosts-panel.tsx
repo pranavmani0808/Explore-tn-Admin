@@ -33,7 +33,7 @@ export const EventHostsPanel: React.FC = () => {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-sm font-bold text-white">Event host logins</h2>
-          <p className="text-[11px] text-zinc-400 font-mono mt-0.5">Organisers sign in to the Events host portal with these. Hosts can't sign themselves up.</p>
+          <p className="text-xs text-zinc-400 font-mono mt-0.5">Organisers sign in to the Events host portal with these. Hosts can't sign themselves up.</p>
         </div>
         <Button size="sm" onClick={() => setAdding(true)} disabled={!hosts}>
           <Plus className="size-4" /> New host login
@@ -50,9 +50,9 @@ export const EventHostsPanel: React.FC = () => {
             <li key={h.id} className="flex flex-wrap items-center gap-3 py-2.5">
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-bold text-white truncate">{h.name || h.email}</p>
-                <p className="text-[10px] font-mono text-zinc-500 truncate">{h.email} · last sign-in {day(h.last_sign_in_at)}</p>
+                <p className="text-xs font-mono text-zinc-500 truncate">{h.email} · last sign-in {day(h.last_sign_in_at)}</p>
               </div>
-              <button onClick={() => revoke(h)} title="Remove host access" className="flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer">
+              <button onClick={() => revoke(h)} title="Remove host access" className="flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer">
                 <UserX className="size-3.5" /> Remove access
               </button>
             </li>
@@ -91,7 +91,7 @@ const NewHostModal: React.FC<{ onClose: () => void; onCreated: (h: Host) => void
         </div>
         {(['name', 'email', 'password'] as const).map((k) => (
           <label key={k} className="block space-y-1">
-            <span className="text-[10px] font-mono uppercase text-zinc-400">{k === 'password' ? 'Temporary password (8+ characters)' : k === 'name' ? 'Host / organiser name' : 'Email'}</span>
+            <span className="text-xs font-mono uppercase text-zinc-400">{k === 'password' ? 'Temporary password (8+ characters)' : k === 'name' ? 'Host / organiser name' : 'Email'}</span>
             <input
               className={field}
               type={k === 'email' ? 'email' : 'text'}
@@ -103,7 +103,7 @@ const NewHostModal: React.FC<{ onClose: () => void; onCreated: (h: Host) => void
             />
           </label>
         ))}
-        <p className="text-[10px] text-zinc-500">Share the email and temporary password with the host privately. They sign in at the Events host portal.</p>
+        <p className="text-xs text-zinc-500">Share the email and temporary password with the host privately. They sign in at the Events host portal.</p>
         {error && <p className="text-xs text-rose-400">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button type="button" size="sm" variant="ghost" onClick={onClose}>Cancel</Button>

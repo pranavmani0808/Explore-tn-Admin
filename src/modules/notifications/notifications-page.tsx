@@ -22,7 +22,7 @@ export const NotificationsPage: React.FC = () => {
           <div key={a.id} className="p-3 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-between">
             <div>
               <p className="text-xs font-semibold text-white">{a.title}</p>
-              <p className="text-[10px] font-mono text-zinc-500 mt-0.5">{a.type} · {a.time}</p>
+              <p className="text-xs font-mono text-zinc-500 mt-0.5">{a.type} · {a.time}</p>
             </div>
             <span className={`size-2 rounded-full ${a.read ? 'bg-zinc-700' : 'bg-emerald-500'}`} />
           </div>

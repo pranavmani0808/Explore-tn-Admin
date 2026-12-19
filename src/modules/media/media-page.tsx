@@ -75,7 +75,7 @@ const Library: React.FC = () => {
         >
           Broken ({broken.size})
         </button>
-        <span className="text-[11px] font-mono text-zinc-500 ml-auto">{filtered.length} images</span>
+        <span className="text-xs font-mono text-zinc-500 ml-auto">{filtered.length} images</span>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
@@ -89,7 +89,7 @@ const Library: React.FC = () => {
           >
             <div className="aspect-[4/3] bg-zinc-900 flex items-center justify-center">
               {broken.has(m.url) ? (
-                <div className="flex flex-col items-center gap-1 text-rose-400 text-[10px] font-mono">
+                <div className="flex flex-col items-center gap-1 text-rose-400 text-xs font-mono">
                   <ImageOff className="size-6" />
                   Broken
                 </div>
@@ -110,13 +110,13 @@ const Library: React.FC = () => {
               )}
             </div>
             <div className="p-2.5 space-y-0.5">
-              <p className="text-[11px] font-semibold text-white truncate" title={label(m)}>
+              <p className="text-xs font-semibold text-white truncate" title={label(m)}>
                 {label(m)}
               </p>
-              <p className="text-[10px] font-mono text-zinc-500 truncate">
+              <p className="text-xs font-mono text-zinc-500 truncate">
                 {m.author ? `${m.author} · ${m.license}` : m.source}
               </p>
-              <p className="text-[10px] font-mono text-zinc-600 truncate flex items-center gap-1" title={m.usedIn.join('\n')}>
+              <p className="text-xs font-mono text-zinc-600 truncate flex items-center gap-1" title={m.usedIn.join('\n')}>
                 <ExternalLink className="size-3 shrink-0" />
                 {m.usedIn.length ? `${m.usedIn.length} file${m.usedIn.length > 1 ? 's' : ''}: ${m.usedIn[0]}` : 'Photo credits page'}
               </p>

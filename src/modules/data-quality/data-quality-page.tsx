@@ -22,15 +22,15 @@ export const DataQualityPage: React.FC = () => {
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="p-4 rounded-2xl bg-[#0d121a] border border-zinc-800">
-          <p className="text-[10px] font-mono text-zinc-500 uppercase">Integrity Score</p>
+          <p className="text-xs font-mono text-zinc-500 uppercase">Integrity Score</p>
           <p className="text-2xl font-bold text-emerald-400 mt-1">98.6%</p>
         </div>
         <div className="p-4 rounded-2xl bg-[#0d121a] border border-zinc-800">
-          <p className="text-[10px] font-mono text-zinc-500 uppercase">Critical Integrity Flags</p>
+          <p className="text-xs font-mono text-zinc-500 uppercase">Critical Integrity Flags</p>
           <p className="text-2xl font-bold text-white mt-1">0</p>
         </div>
         <div className="p-4 rounded-2xl bg-[#0d121a] border border-zinc-800">
-          <p className="text-[10px] font-mono text-zinc-500 uppercase">Editorial Suggestions</p>
+          <p className="text-xs font-mono text-zinc-500 uppercase">Editorial Suggestions</p>
           <p className="text-2xl font-bold text-amber-400 mt-1">{issues.length}</p>
         </div>
       </div>
@@ -42,12 +42,12 @@ export const DataQualityPage: React.FC = () => {
             <div key={iss.id} className="py-3 flex items-center justify-between">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                  <span className="text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">
                     {iss.severity}
                   </span>
                   <p className="text-xs font-semibold text-white">{iss.title}</p>
                 </div>
-                <p className="text-[10px] font-mono text-zinc-400 mt-1">
+                <p className="text-xs font-mono text-zinc-400 mt-1">
                   Entity: <span className="text-emerald-400">{iss.target}</span> · Fix: {iss.suggestion}
                 </p>
               </div>

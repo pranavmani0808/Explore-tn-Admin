@@ -94,7 +94,7 @@ export const DashboardPage: React.FC = () => {
               className="p-3.5 rounded-2xl bg-[#0d121a] border border-zinc-800/80 hover:border-zinc-700/80 transition-all flex flex-col justify-between"
             >
               <div className="flex items-center justify-between text-zinc-500 mb-2">
-                <span className="text-[10px] font-mono font-bold tracking-wider uppercase">{card.label}</span>
+                <span className="text-xs font-mono font-bold tracking-wider uppercase">{card.label}</span>
                 <Icon className={`size-3.5 ${card.color}`} />
               </div>
               <div className="text-lg font-bold text-white tracking-tight">{card.value}</div>
@@ -112,7 +112,7 @@ export const DashboardPage: React.FC = () => {
               <AlertCircle className="size-4 text-amber-400" />
               <h2 className="text-sm font-bold text-white">Pending Moderation & Staff Actions</h2>
             </div>
-            <span className="text-[10px] font-mono bg-amber-500/10 text-amber-400 px-2 py-0.5 rounded border border-amber-500/20">
+            <span className="text-xs font-mono bg-amber-500/10 text-amber-400 px-2 py-0.5 rounded border border-amber-500/20">
               {stats ? `${pendingTotal} Tasks` : '…'}
             </span>
           </div>
@@ -122,7 +122,7 @@ export const DashboardPage: React.FC = () => {
               <div key={item.label} className="py-3 flex items-center justify-between">
                 <div>
                   <p className="text-xs font-semibold text-zinc-200">{item.label}</p>
-                  <p className="text-[10px] font-mono text-zinc-500">Requires staff decision or review</p>
+                  <p className="text-xs font-mono text-zinc-500">Requires staff decision or review</p>
                 </div>
                 <div className="flex items-center gap-3">
                   <span className={`text-xs font-mono font-bold px-2 py-0.5 rounded ${item.alert && item.count > 0 ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' : 'bg-zinc-800 text-zinc-300'}`}>

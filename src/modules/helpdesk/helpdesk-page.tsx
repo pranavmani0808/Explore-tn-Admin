@@ -44,24 +44,24 @@ export const HelpdeskPage: React.FC = () => {
       render: (t) => (
         <div>
           <p className="font-bold text-white">{t.subject || '(no subject)'}</p>
-          <p className="text-[10px] font-mono text-emerald-400">
+          <p className="text-xs font-mono text-emerald-400">
             {t.user_name || 'Traveler'} {t.user_email && `(${t.user_email})`} · {t.category}
           </p>
-          {t.message && <p className="text-[11px] text-zinc-400 max-w-lg whitespace-pre-wrap">{t.message}</p>}
-          {t.reply && <p className="text-[11px] text-zinc-500 italic mt-1">Note: {t.reply}</p>}
+          {t.message && <p className="text-xs text-zinc-400 max-w-lg whitespace-pre-wrap">{t.message}</p>}
+          {t.reply && <p className="text-xs text-zinc-500 italic mt-1">Note: {t.reply}</p>}
         </div>
       ),
     },
     {
       key: 'priority',
       header: 'Priority',
-      render: (t) => <span className="text-[10px] font-mono uppercase text-zinc-300">{t.priority}</span>,
+      render: (t) => <span className="text-xs font-mono uppercase text-zinc-300">{t.priority}</span>,
     },
     {
       key: 'status',
       header: 'Status',
       render: (t) => (
-        <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border uppercase ${STATUS_STYLE[t.status] || 'bg-zinc-800 text-zinc-300'}`}>
+        <span className={`text-xs font-mono font-bold px-2 py-0.5 rounded border uppercase ${STATUS_STYLE[t.status] || 'bg-zinc-800 text-zinc-300'}`}>
           {String(t.status).replace('_', ' ')}
         </span>
       ),
@@ -69,14 +69,14 @@ export const HelpdeskPage: React.FC = () => {
     {
       key: 'created_at',
       header: 'Received',
-      render: (t) => <span className="font-mono text-[11px] text-zinc-400">{new Date(t.created_at).toLocaleString()}</span>,
+      render: (t) => <span className="font-mono text-xs text-zinc-400">{new Date(t.created_at).toLocaleString()}</span>,
     },
     {
       key: 'actions',
       header: 'Actions',
       className: 'text-right',
       render: (t) => (
-        <div className="flex justify-end gap-1.5 text-[11px] font-semibold">
+        <div className="flex justify-end gap-1.5 text-xs font-semibold">
           {t.status === 'open' && (
             <button onClick={() => setStatus(t, 'in_progress')} className="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 cursor-pointer">
               Start

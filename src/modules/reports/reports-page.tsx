@@ -21,19 +21,19 @@ export const ReportsPage: React.FC = () => {
         </h2>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 font-mono text-center">
           <div className="p-3 bg-zinc-900 rounded-xl border border-zinc-800">
-            <div className="text-[10px] text-zinc-500">New Users</div>
+            <div className="text-xs text-zinc-500">New Users</div>
             <div className="text-lg font-bold text-white mt-1">+1,248</div>
           </div>
           <div className="p-3 bg-zinc-900 rounded-xl border border-zinc-800">
-            <div className="text-[10px] text-zinc-500">Places Verified</div>
+            <div className="text-xs text-zinc-500">Places Verified</div>
             <div className="text-lg font-bold text-emerald-400 mt-1">+34</div>
           </div>
           <div className="p-3 bg-zinc-900 rounded-xl border border-zinc-800">
-            <div className="text-[10px] text-zinc-500">Event Registrations</div>
+            <div className="text-xs text-zinc-500">Event Registrations</div>
             <div className="text-lg font-bold text-teal-400 mt-1">192</div>
           </div>
           <div className="p-3 bg-zinc-900 rounded-xl border border-zinc-800">
-            <div className="text-[10px] text-zinc-500">Avg AI Response</div>
+            <div className="text-xs text-zinc-500">Avg AI Response</div>
             <div className="text-lg font-bold text-cyan-400 mt-1">280ms</div>
           </div>
         </div>

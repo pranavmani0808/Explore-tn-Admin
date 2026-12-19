@@ -19,7 +19,7 @@ export const ActivitiesPage: React.FC = () => {
       render: (a) => (
         <div>
           <p className="font-bold text-white">{a.name}</p>
-          <p className="text-[10px] font-mono text-emerald-400">{a.destination} · {a.category}</p>
+          <p className="text-xs font-mono text-emerald-400">{a.destination} · {a.category}</p>
         </div>
       ),
     },
@@ -27,7 +27,7 @@ export const ActivitiesPage: React.FC = () => {
       key: 'difficulty',
       header: 'Difficulty',
       render: (a) => (
-        <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-zinc-800 text-zinc-300">
+        <span className="font-mono text-xs px-2 py-0.5 rounded bg-zinc-800 text-zinc-300">
           {a.difficulty}
         </span>
       ),
@@ -35,13 +35,13 @@ export const ActivitiesPage: React.FC = () => {
     {
       key: 'duration',
       header: 'Estimated Duration',
-      render: (a) => <span className="font-mono text-[11px] text-zinc-400">{a.duration}</span>,
+      render: (a) => <span className="font-mono text-xs text-zinc-400">{a.duration}</span>,
     },
     {
       key: 'status',
       header: 'Status',
       render: () => (
-        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+        <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
           ACTIVE
         </span>
       ),

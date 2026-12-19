@@ -51,7 +51,7 @@ export const DistrictsPage: React.FC = () => {
           <div className="font-bold text-white flex items-center gap-1.5">
             <span>{d.name}</span>
           </div>
-          <span className="text-[10px] font-mono text-zinc-500">/{d.slug}</span>
+          <span className="text-xs font-mono text-zinc-500">/{d.slug}</span>
         </div>
       ),
     },
@@ -59,7 +59,7 @@ export const DistrictsPage: React.FC = () => {
       key: 'region',
       header: 'Region',
       render: (d) => (
-        <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-zinc-800 text-zinc-300 border border-zinc-700/60">
+        <span className="font-mono text-xs px-2 py-0.5 rounded bg-zinc-800 text-zinc-300 border border-zinc-700/60">
           {d.region}
         </span>
       ),
@@ -73,7 +73,7 @@ export const DistrictsPage: React.FC = () => {
       key: 'status',
       header: 'Status',
       render: () => (
-        <span className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+        <span className="inline-flex items-center gap-1 text-xs font-mono font-semibold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
           <CheckCircle2 className="size-3" />
           <span>PUBLISHED</span>
         </span>
@@ -168,11 +168,11 @@ export const DistrictsPage: React.FC = () => {
 
             <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-zinc-900/60 border border-zinc-800 font-mono text-center">
               <div>
-                <div className="text-[10px] text-zinc-500 uppercase">Verified POIs</div>
+                <div className="text-xs text-zinc-500 uppercase">Verified POIs</div>
                 <div className="text-sm font-bold text-white mt-1">{selectedDistrict.spotsCount}</div>
               </div>
               <div>
-                <div className="text-[10px] text-zinc-500 uppercase">GIS Coverage</div>
+                <div className="text-xs text-zinc-500 uppercase">GIS Coverage</div>
                 <div className="text-sm font-bold text-teal-400 mt-1">100% Verified</div>
               </div>
             </div>

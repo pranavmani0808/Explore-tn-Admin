@@ -37,12 +37,12 @@ export const HealthPage: React.FC = () => {
               <span className="size-2.5 rounded-full bg-emerald-500 animate-pulse" />
               <div>
                 <p className="text-xs font-bold text-white">{s.name}</p>
-                <p className="text-[10px] font-mono text-zinc-500 mt-0.5">30-day uptime: {s.uptime}</p>
+                <p className="text-xs font-mono text-zinc-500 mt-0.5">30-day uptime: {s.uptime}</p>
               </div>
             </div>
             <div className="flex items-center gap-4 font-mono text-xs">
               <span className="text-zinc-400">{s.latency}</span>
-              <span className="text-emerald-400 font-bold px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 text-[10px]">
+              <span className="text-emerald-400 font-bold px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 text-xs">
                 {s.status}
               </span>
             </div>

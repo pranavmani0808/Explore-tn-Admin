@@ -31,19 +31,19 @@ export const AIPlannerPage: React.FC = () => {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="p-4 rounded-2xl bg-[#0d121a] border border-zinc-800">
-          <p className="text-[10px] font-mono text-zinc-500 uppercase">Total Itineraries Generated</p>
+          <p className="text-xs font-mono text-zinc-500 uppercase">Total Itineraries Generated</p>
           <p className="text-lg font-bold text-white mt-1">{stats.totalRequests.toLocaleString()}</p>
         </div>
         <div className="p-4 rounded-2xl bg-[#0d121a] border border-zinc-800">
-          <p className="text-[10px] font-mono text-zinc-500 uppercase">Success Rate</p>
+          <p className="text-xs font-mono text-zinc-500 uppercase">Success Rate</p>
           <p className="text-lg font-bold text-emerald-400 mt-1">{stats.successRate}</p>
         </div>
         <div className="p-4 rounded-2xl bg-[#0d121a] border border-zinc-800">
-          <p className="text-[10px] font-mono text-zinc-500 uppercase">Average Latency</p>
+          <p className="text-xs font-mono text-zinc-500 uppercase">Average Latency</p>
           <p className="text-lg font-bold text-teal-400 mt-1">{stats.avgLatency}</p>
         </div>
         <div className="p-4 rounded-2xl bg-[#0d121a] border border-zinc-800">
-          <p className="text-[10px] font-mono text-zinc-500 uppercase">Active AI Model</p>
+          <p className="text-xs font-mono text-zinc-500 uppercase">Active AI Model</p>
           <p className="text-xs font-mono text-zinc-300 mt-2 font-bold">{stats.activeModel}</p>
         </div>
       </div>
@@ -60,9 +60,9 @@ export const AIPlannerPage: React.FC = () => {
             <div key={idx} className="py-3 flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-zinc-200">"{q.query}"</p>
-                <p className="text-[10px] font-mono text-zinc-500">{q.timestamp} · {q.tokens} prompt tokens</p>
+                <p className="text-xs font-mono text-zinc-500">{q.timestamp} · {q.tokens} prompt tokens</p>
               </div>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+              <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                 {q.status}
               </span>
             </div>

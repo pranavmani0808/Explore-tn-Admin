@@ -52,7 +52,7 @@ export const CategoriesPage: React.FC = () => {
       {/* Category Creation Form */}
       <form onSubmit={handleCreate} className="p-4 rounded-2xl bg-[#0d121a] border border-zinc-800/80 flex flex-wrap gap-3 items-end">
         <div className="flex-1 min-w-[200px]">
-          <label className="block text-[10px] font-mono uppercase text-zinc-400 font-bold mb-1">
+          <label className="block text-xs font-mono uppercase text-zinc-400 font-bold mb-1">
             Category Title
           </label>
           <input
@@ -66,7 +66,7 @@ export const CategoriesPage: React.FC = () => {
         </div>
 
         <div>
-          <label className="block text-[10px] font-mono uppercase text-zinc-400 font-bold mb-1">
+          <label className="block text-xs font-mono uppercase text-zinc-400 font-bold mb-1">
             Taxonomy Scope
           </label>
           <select
@@ -94,15 +94,15 @@ export const CategoriesPage: React.FC = () => {
             <div className="flex items-start justify-between">
               <div>
                 <p className="font-bold text-white text-sm">{cat.name}</p>
-                <p className="text-[10px] font-mono text-emerald-400 mt-0.5">slug: {cat.slug}</p>
+                <p className="text-xs font-mono text-emerald-400 mt-0.5">slug: {cat.slug}</p>
               </div>
-              <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300">
+              <span className="text-xs font-mono uppercase px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300">
                 {cat.entityType}
               </span>
             </div>
 
             <div className="flex items-center justify-between pt-4 mt-3 border-t border-zinc-800/60 text-xs">
-              <span className="text-zinc-400 font-mono text-[11px]">{cat.count} Referenced</span>
+              <span className="text-zinc-400 font-mono text-xs">{cat.count} Referenced</span>
               <span className="flex items-center gap-1">
               {cat.entityType === 'place' && PUBLIC_CATEGORY_PAGES.has(cat.slug) && (
                 <a

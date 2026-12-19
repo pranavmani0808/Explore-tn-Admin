@@ -113,7 +113,7 @@ export const PlaceEditorModal: React.FC<PlaceEditorModalProps> = ({
               <h2 className="text-base font-bold text-white tracking-tight">
                 {initialData ? 'Edit Place Details' : 'Add New Place to ExploreTN'}
               </h2>
-              <p className="text-[11px] font-mono text-zinc-400">
+              <p className="text-xs font-mono text-zinc-400">
                 {initialData ? `Updating ${initialData.name}` : 'Register a new point of interest or heritage site'}
               </p>
             </div>
@@ -127,7 +127,7 @@ export const PlaceEditorModal: React.FC<PlaceEditorModalProps> = ({
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-[10px] font-mono uppercase text-zinc-400 font-bold mb-1">
+              <label className="block text-xs font-mono uppercase text-zinc-400 font-bold mb-1">
                 Place Name (English) *
               </label>
               <input
@@ -141,7 +141,7 @@ export const PlaceEditorModal: React.FC<PlaceEditorModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-[10px] font-mono uppercase text-zinc-400 font-bold mb-1">
+              <label className="block text-xs font-mono uppercase text-zinc-400 font-bold mb-1">
                 Tamil Name (Optional)
               </label>
               <input
@@ -156,7 +156,7 @@ export const PlaceEditorModal: React.FC<PlaceEditorModalProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-[10px] font-mono uppercase text-zinc-400 font-bold mb-1">
+              <label className="block text-xs font-mono uppercase text-zinc-400 font-bold mb-1">
                 District (38 TN Districts) *
               </label>
               <select
@@ -173,7 +173,7 @@ export const PlaceEditorModal: React.FC<PlaceEditorModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-[10px] font-mono uppercase text-zinc-400 font-bold mb-1">
+              <label className="block text-xs font-mono uppercase text-zinc-400 font-bold mb-1">
                 Primary Category *
               </label>
               <select
@@ -192,7 +192,7 @@ export const PlaceEditorModal: React.FC<PlaceEditorModalProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-[10px] font-mono uppercase text-zinc-400 font-bold mb-1">
+              <label className="block text-xs font-mono uppercase text-zinc-400 font-bold mb-1">
                 Latitude (GPS decimal) *
               </label>
               <input
@@ -206,7 +206,7 @@ export const PlaceEditorModal: React.FC<PlaceEditorModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-[10px] font-mono uppercase text-zinc-400 font-bold mb-1">
+              <label className="block text-xs font-mono uppercase text-zinc-400 font-bold mb-1">
                 Longitude (GPS decimal) *
               </label>
               <input
@@ -221,7 +221,7 @@ export const PlaceEditorModal: React.FC<PlaceEditorModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-[10px] font-mono uppercase text-zinc-400 font-bold mb-1">
+            <label className="block text-xs font-mono uppercase text-zinc-400 font-bold mb-1">
               Description & Travel Highlights
             </label>
             <textarea
@@ -235,7 +235,7 @@ export const PlaceEditorModal: React.FC<PlaceEditorModalProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-[10px] font-mono uppercase text-zinc-400 font-bold mb-1">
+              <label className="block text-xs font-mono uppercase text-zinc-400 font-bold mb-1">
                 Timings / Visiting Hours
               </label>
               <input
@@ -248,7 +248,7 @@ export const PlaceEditorModal: React.FC<PlaceEditorModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-[10px] font-mono uppercase text-zinc-400 font-bold mb-1">
+              <label className="block text-xs font-mono uppercase text-zinc-400 font-bold mb-1">
                 Entry Fee / Tickets
               </label>
               <input
@@ -262,7 +262,7 @@ export const PlaceEditorModal: React.FC<PlaceEditorModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-[10px] font-mono uppercase text-zinc-400 font-bold mb-1">
+            <label className="block text-xs font-mono uppercase text-zinc-400 font-bold mb-1">
               Cover Image URL (WebP/CDN)
             </label>
             <input
@@ -276,7 +276,7 @@ export const PlaceEditorModal: React.FC<PlaceEditorModalProps> = ({
 
           <div className="grid grid-cols-2 gap-4 pt-2">
             <div>
-              <label className="block text-[10px] font-mono uppercase text-zinc-400 font-bold mb-1">
+              <label className="block text-xs font-mono uppercase text-zinc-400 font-bold mb-1">
                 Catalog Status
               </label>
               <select
@@ -291,7 +291,7 @@ export const PlaceEditorModal: React.FC<PlaceEditorModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-[10px] font-mono uppercase text-zinc-400 font-bold mb-1">
+              <label className="block text-xs font-mono uppercase text-zinc-400 font-bold mb-1">
                 Verification Grade
               </label>
               <select

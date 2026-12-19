@@ -44,7 +44,7 @@ export class ErrorBoundary extends Component<Props, State> {
         }}
       >
         <div style={{ maxWidth: 420, textAlign: 'center' }}>
-          <h1 style={{ fontSize: 22, margin: '0 0 8px' }}>Something went wrong</h1>
+          <h1 style={{ fontSize: 28, margin: '0 0 8px' }}>Something went wrong</h1>
           <p style={{ margin: '0 0 20px', color: '#a1a1aa', lineHeight: 1.5 }}>
             This screen hit an error. Your data is safe. Try again, or go back to the start.
           </p>
@@ -71,7 +71,7 @@ function buttonStyle(primary: boolean): React.CSSProperties {
     background: primary ? '#f59e0b' : 'transparent',
     color: primary ? '#111' : '#f4f4f5',
     fontWeight: 600,
-    fontSize: 15,
+    fontSize: 16,
     cursor: 'pointer',
   };
 }

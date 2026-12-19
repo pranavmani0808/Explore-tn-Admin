@@ -83,7 +83,7 @@ export const PlacePhotos: React.FC = () => {
             {text}
           </button>
         ))}
-        <span className="text-[11px] font-mono text-zinc-500 ml-auto">{loading ? 'Loading…' : `${filtered.length} places`}</span>
+        <span className="text-xs font-mono text-zinc-500 ml-auto">{loading ? 'Loading…' : `${filtered.length} places`}</span>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
@@ -93,7 +93,7 @@ export const PlacePhotos: React.FC = () => {
               {p.image_url ? (
                 <img src={thumb(p.image_url)} alt={p.name} loading="lazy" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
               ) : (
-                <div className="flex flex-col items-center gap-1 text-zinc-600 text-[10px] font-mono">
+                <div className="flex flex-col items-center gap-1 text-zinc-600 text-xs font-mono">
                   <ImageOff className="size-6" />
                   No photo
                 </div>
@@ -101,12 +101,12 @@ export const PlacePhotos: React.FC = () => {
             </div>
             <div className="p-2.5 space-y-2">
               <div>
-                <p className="text-[11px] font-semibold text-white truncate" title={p.name}>{p.name}</p>
-                <p className="text-[10px] font-mono text-zinc-500 truncate">{titleCase(p.district)} · {p.category}</p>
-                {shared(p) && <p className="text-[10px] font-mono text-amber-400">Same photo as {uses.get(p.image_url!)! - 1} other places</p>}
+                <p className="text-xs font-semibold text-white truncate" title={p.name}>{p.name}</p>
+                <p className="text-xs font-mono text-zinc-500 truncate">{titleCase(p.district)} · {p.category}</p>
+                {shared(p) && <p className="text-xs font-mono text-amber-400">Same photo as {uses.get(p.image_url!)! - 1} other places</p>}
               </div>
               <div className="flex gap-1.5">
-                <button onClick={() => setEditing(p)} className="flex-1 h-7 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-[11px] font-semibold cursor-pointer">
+                <button onClick={() => setEditing(p)} className="flex-1 h-7 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-xs font-semibold cursor-pointer">
                   {p.image_url ? 'Change' : 'Add photo'}
                 </button>
                 <a href={sitePlaceUrl(p.slug || p.name)} target="_blank" rel="noreferrer" title="View on the public site" className="h-7 px-2 inline-flex items-center rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300">
@@ -115,7 +115,7 @@ export const PlacePhotos: React.FC = () => {
                 {p.image_url && (
                   <button
                     onClick={() => window.confirm(`Remove the photo from ${p.name}? The site will show a generic image instead.`) && save(p, null).catch((e) => setError(e.message))}
-                    className="h-7 px-2 rounded-lg bg-zinc-800 hover:bg-rose-500/20 text-zinc-300 hover:text-rose-300 text-[11px] cursor-pointer"
+                    className="h-7 px-2 rounded-lg bg-zinc-800 hover:bg-rose-500/20 text-zinc-300 hover:text-rose-300 text-xs cursor-pointer"
                   >
                     Remove
                   </button>
@@ -159,7 +159,7 @@ const PhotoPicker: React.FC<{ place: Place; onClose: () => void; onSave: (url: s
         <div className="flex items-start justify-between">
           <div>
             <h2 className="text-sm font-bold text-white">Photo for {place.name}</h2>
-            <p className="text-[11px] text-zinc-400">Pick a credited photo from the library, or paste any https:// image link.</p>
+            <p className="text-xs text-zinc-400">Pick a credited photo from the library, or paste any https:// image link.</p>
           </div>
           <button onClick={onClose} className="p-1 text-zinc-400 hover:text-white cursor-pointer">
             <X className="size-4" />
@@ -192,10 +192,10 @@ const PhotoPicker: React.FC<{ place: Place; onClose: () => void; onSave: (url: s
               className={`rounded-xl overflow-hidden border text-left cursor-pointer ${url === m.url ? 'border-emerald-500' : 'border-zinc-800 hover:border-zinc-600'}`}
             >
               <img src={thumb(m.url)} alt={m.subject!} loading="lazy" referrerPolicy="no-referrer" className="w-full aspect-[4/3] object-cover" />
-              <p className="px-1.5 py-1 text-[10px] text-zinc-300 truncate">{m.subject}</p>
+              <p className="px-1.5 py-1 text-xs text-zinc-300 truncate">{m.subject}</p>
             </button>
           ))}
-          {!matches.length && <p className="col-span-full text-[11px] text-zinc-500">No library photos match. Paste a link above instead.</p>}
+          {!matches.length && <p className="col-span-full text-xs text-zinc-500">No library photos match. Paste a link above instead.</p>}
         </div>
 
         {error && <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs">{error}</div>}

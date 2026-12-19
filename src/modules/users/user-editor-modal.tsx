@@ -113,7 +113,7 @@ export const UserEditorModal: React.FC<UserEditorModalProps> = ({
                   ? `Edit ${mode === 'staff' ? 'Staff Member' : 'User'} Account`
                   : `Add New ${mode === 'staff' ? 'Staff Member' : 'User'}`}
               </h2>
-              <p className="text-[11px] font-mono text-zinc-400">
+              <p className="text-xs font-mono text-zinc-400">
                 {mode === 'staff' ? 'Internal Operations RBAC Profile' : 'ExploreTN Platform Identity'}
               </p>
             </div>
@@ -132,7 +132,7 @@ export const UserEditorModal: React.FC<UserEditorModalProps> = ({
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
           <div>
-            <label className="block text-[10px] font-mono uppercase text-zinc-400 font-bold mb-1">
+            <label className="block text-xs font-mono uppercase text-zinc-400 font-bold mb-1">
               Full Name *
             </label>
             <div className="relative">
@@ -149,7 +149,7 @@ export const UserEditorModal: React.FC<UserEditorModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-[10px] font-mono uppercase text-zinc-400 font-bold mb-1">
+            <label className="block text-xs font-mono uppercase text-zinc-400 font-bold mb-1">
               Email Address *
             </label>
             <div className="relative">
@@ -165,7 +165,7 @@ export const UserEditorModal: React.FC<UserEditorModalProps> = ({
               />
             </div>
             {initialData && (
-              <span className="text-[10px] font-mono text-zinc-500 mt-1 block">
+              <span className="text-xs font-mono text-zinc-500 mt-1 block">
                 Primary auth email cannot be changed once registered in Supabase.
               </span>
             )}
@@ -173,7 +173,7 @@ export const UserEditorModal: React.FC<UserEditorModalProps> = ({
 
           {(!initialData || mode === 'staff') && (
             <div>
-              <label className="block text-[10px] font-mono uppercase text-zinc-400 font-bold mb-1">
+              <label className="block text-xs font-mono uppercase text-zinc-400 font-bold mb-1">
                 {initialData ? 'New Password (leave blank to keep current)' : 'Initial Temporary Password'}
               </label>
               <div className="relative">
@@ -193,7 +193,7 @@ export const UserEditorModal: React.FC<UserEditorModalProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-[10px] font-mono uppercase text-zinc-400 font-bold mb-1">
+              <label className="block text-xs font-mono uppercase text-zinc-400 font-bold mb-1">
                 Account Privilege & Role *
               </label>
               <select
@@ -210,7 +210,7 @@ export const UserEditorModal: React.FC<UserEditorModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-[10px] font-mono uppercase text-zinc-400 font-bold mb-1">
+              <label className="block text-xs font-mono uppercase text-zinc-400 font-bold mb-1">
                 Account Status *
               </label>
               <select

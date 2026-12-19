@@ -89,14 +89,14 @@ export const EventsPage: React.FC = () => {
       render: (e) => (
         <div>
           <p className="font-bold text-white">{e.title}</p>
-          <p className="text-[10px] font-mono text-zinc-500">{[e.locationName, e.district].filter(Boolean).join(' · ')}</p>
+          <p className="text-xs font-mono text-zinc-500">{[e.locationName, e.district].filter(Boolean).join(' · ')}</p>
         </div>
       ),
     },
     {
       key: 'category',
       header: 'Category',
-      render: (e) => <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-zinc-800 text-zinc-300">{e.category}</span>,
+      render: (e) => <span className="font-mono text-xs px-2 py-0.5 rounded bg-zinc-800 text-zinc-300">{e.category}</span>,
     },
     {
       key: 'organizer',
@@ -111,7 +111,7 @@ export const EventsPage: React.FC = () => {
     {
       key: 'price',
       header: 'Price',
-      render: (e) => <span className="font-mono text-[11px] text-zinc-400">{e.priceDisplay}</span>,
+      render: (e) => <span className="font-mono text-xs text-zinc-400">{e.priceDisplay}</span>,
     },
     {
       key: 'actions',
@@ -168,7 +168,7 @@ const field = 'w-full h-9 px-3 rounded-xl bg-zinc-900 border border-zinc-800 tex
 
 const Field: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
   <label className="block space-y-1">
-    <span className="text-[10px] font-mono uppercase text-zinc-400">{label}</span>
+    <span className="text-xs font-mono uppercase text-zinc-400">{label}</span>
     {children}
   </label>
 );

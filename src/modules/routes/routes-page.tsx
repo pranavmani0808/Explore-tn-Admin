@@ -59,7 +59,7 @@ export const RoutesPage: React.FC = () => {
       render: (r) => (
         <div>
           <p className="font-bold text-white">{r.title}</p>
-          <p className="text-[10px] font-mono text-zinc-500">
+          <p className="text-xs font-mono text-zinc-500">
             {r.origin} ➔ {r.destination}
           </p>
         </div>
@@ -84,7 +84,7 @@ export const RoutesPage: React.FC = () => {
       header: 'Status',
       render: (r) => (
         <span
-          className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
+          className={`text-xs font-mono font-bold px-2 py-0.5 rounded border ${
             r.status === 'published' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-zinc-800 text-zinc-400 border-zinc-700'
           }`}
         >
@@ -167,29 +167,29 @@ const RouteEditor: React.FC<{ route: Route; onClose: () => void; onSave: (r: Rou
         </div>
 
         <label className="block space-y-1">
-          <span className="text-[10px] font-mono uppercase text-zinc-400">Title</span>
+          <span className="text-xs font-mono uppercase text-zinc-400">Title</span>
           <input required value={form.title} onChange={(e) => set({ title: e.target.value })} className={field} placeholder="Kolli Hills 70 Hairpin Drive" />
         </label>
         <div className="grid grid-cols-2 gap-3">
           <label className="block space-y-1">
-            <span className="text-[10px] font-mono uppercase text-zinc-400">Start</span>
+            <span className="text-xs font-mono uppercase text-zinc-400">Start</span>
             <input required value={form.origin} onChange={(e) => set({ origin: e.target.value })} className={field} placeholder="Namakkal" />
           </label>
           <label className="block space-y-1">
-            <span className="text-[10px] font-mono uppercase text-zinc-400">End</span>
+            <span className="text-xs font-mono uppercase text-zinc-400">End</span>
             <input required value={form.destination} onChange={(e) => set({ destination: e.target.value })} className={field} placeholder="Semmedu" />
           </label>
           <label className="block space-y-1">
-            <span className="text-[10px] font-mono uppercase text-zinc-400">Distance (km)</span>
+            <span className="text-xs font-mono uppercase text-zinc-400">Distance (km)</span>
             <input type="number" min="1" step="any" value={form.distance_km ?? ''} onChange={(e) => set({ distance_km: e.target.value })} className={field} />
           </label>
           <label className="block space-y-1">
-            <span className="text-[10px] font-mono uppercase text-zinc-400">Duration</span>
+            <span className="text-xs font-mono uppercase text-zinc-400">Duration</span>
             <input value={form.duration ?? ''} onChange={(e) => set({ duration: e.target.value })} className={field} placeholder="3.5 hours" />
           </label>
         </div>
         <label className="block space-y-1">
-          <span className="text-[10px] font-mono uppercase text-zinc-400">Description</span>
+          <span className="text-xs font-mono uppercase text-zinc-400">Description</span>
           <textarea
             value={form.description ?? ''}
             onChange={(e) => set({ description: e.target.value })}
@@ -200,10 +200,10 @@ const RouteEditor: React.FC<{ route: Route; onClose: () => void; onSave: (r: Rou
         </label>
 
         <div className="space-y-1.5">
-          <span className="text-[10px] font-mono uppercase text-zinc-400">Stops, in order</span>
+          <span className="text-xs font-mono uppercase text-zinc-400">Stops, in order</span>
           {form.stops.map((stop, i) => (
             <div key={i} className="flex gap-2">
-              <span className="w-5 pt-2 text-[11px] font-mono text-zinc-500">{i + 1}.</span>
+              <span className="w-5 pt-2 text-xs font-mono text-zinc-500">{i + 1}.</span>
               <input value={stop} onChange={(e) => setStop(i, e.target.value)} className={field} placeholder="Stop name" />
               <button
                 type="button"
@@ -215,7 +215,7 @@ const RouteEditor: React.FC<{ route: Route; onClose: () => void; onSave: (r: Rou
               </button>
             </div>
           ))}
-          <button type="button" onClick={() => set({ stops: [...form.stops, ''] })} className="text-[11px] text-emerald-400 hover:text-emerald-300 cursor-pointer">
+          <button type="button" onClick={() => set({ stops: [...form.stops, ''] })} className="text-xs text-emerald-400 hover:text-emerald-300 cursor-pointer">
             + Add stop
           </button>
         </div>

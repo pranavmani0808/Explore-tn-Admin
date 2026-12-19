@@ -25,7 +25,7 @@ export const KodaikanalPage: React.FC = () => {
       render: (p) => (
         <div>
           <p className="font-bold text-white">{p.name}</p>
-          <p className="text-[10px] font-mono text-emerald-400">Palani Hills · {p.elevation}m MSL</p>
+          <p className="text-xs font-mono text-emerald-400">Palani Hills · {p.elevation}m MSL</p>
         </div>
       ),
     },
@@ -33,7 +33,7 @@ export const KodaikanalPage: React.FC = () => {
       key: 'category',
       header: 'Category',
       render: (p) => (
-        <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-zinc-800 text-zinc-300 capitalize">
+        <span className="font-mono text-xs px-2 py-0.5 rounded bg-zinc-800 text-zinc-300 capitalize">
           {p.category}
         </span>
       ),
@@ -42,7 +42,7 @@ export const KodaikanalPage: React.FC = () => {
       key: 'coordinates',
       header: 'GPS Coordinates',
       render: (p) => (
-        <span className="font-mono text-[11px] text-zinc-400">
+        <span className="font-mono text-xs text-zinc-400">
           {p.latitude?.toFixed(4)}, {p.longitude?.toFixed(4)}
         </span>
       ),
@@ -50,13 +50,13 @@ export const KodaikanalPage: React.FC = () => {
     {
       key: 'timings',
       header: 'Hours',
-      render: (p) => <span className="font-mono text-[11px] text-zinc-400">{p.openingHours || '08:00 AM – 06:00 PM'}</span>,
+      render: (p) => <span className="font-mono text-xs text-zinc-400">{p.openingHours || '08:00 AM – 06:00 PM'}</span>,
     },
     {
       key: 'status',
       header: 'Status',
       render: () => (
-        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+        <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
           CANONICAL 30
         </span>
       ),

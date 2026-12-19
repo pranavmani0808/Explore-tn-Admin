@@ -28,7 +28,7 @@ export const AIConfigPage: React.FC = () => {
       <form onSubmit={handleSave} className="p-6 rounded-2xl bg-[#0d121a] border border-zinc-800/80 space-y-5">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-[10px] font-mono uppercase text-zinc-400 font-bold mb-1">
+            <label className="block text-xs font-mono uppercase text-zinc-400 font-bold mb-1">
               Active LLM Engine
             </label>
             <select
@@ -43,7 +43,7 @@ export const AIConfigPage: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-[10px] font-mono uppercase text-zinc-400 font-bold mb-1">
+            <label className="block text-xs font-mono uppercase text-zinc-400 font-bold mb-1">
               Creativity Temperature ({temperature})
             </label>
             <input
@@ -59,7 +59,7 @@ export const AIConfigPage: React.FC = () => {
         </div>
 
         <div>
-          <label className="block text-[10px] font-mono uppercase text-zinc-400 font-bold mb-1">
+          <label className="block text-xs font-mono uppercase text-zinc-400 font-bold mb-1">
             System Persona & Grounding Prompt
           </label>
           <textarea
