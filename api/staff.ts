@@ -125,6 +125,8 @@ async function eventRegistry(db: SupabaseClient) {
 const ALERT_TYPES = ['weather', 'flood', 'landslide', 'road', 'fire', 'other'];
 const ALERT_SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
 
+const COMMUNITY_COLUMNS = 'id, kind, author_name, contact, subject, subject_slug, rating, body, has_photo, photo_url, status, created_at, reviewed_at, reviewed_by';
+
 const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) => Promise<unknown>; update?: (c: Ctx) => Promise<unknown> }> = {
   stats: {
     permission: 'view_dashboard',
@@ -312,6 +314,45 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
       need(['published', 'flagged', 'hidden'].includes(body.status), 'Unknown status');
       const updated = await rows(db.from('user_reviews').update({ status: body.status, updated_at: new Date().toISOString() }).eq('id', body.id).select('*').single());
       await audit(ctx, `REVIEW_${body.status.toUpperCase()}`, 'user_review', body.id, updated.place_name, {});
+      return updated;
+    },
+  },
+
+  // What travellers send from the main site: stories, place reviews, festival suggestions and event interest
+  // (community_posts). Approved stories and reviews show on the site; the other two are for staff only.
+  community: {
+    permission: 'manage_reviews',
+    list: ({ db }) => rows(db.from('community_posts').select(COMMUNITY_COLUMNS).order('created_at', { ascending: false }).limit(200)),
+    update: async (ctx) => {
+      const { db, staff, body } = ctx;
+      need(body.id, 'id is required');
+      if (body.action === 'photo') return rows(db.from('community_posts').select('id, photo_data, photo_url').eq('id', body.id).single());
+      need(['approved', 'rejected'].includes(body.status), 'Unknown status');
+      const post = await rows(db.from('community_posts').select('id, photo_data, photo_url').eq('id', body.id).single());
+      const file = `${post.id}.jpg`;
+      const photos = db.storage.from('community-photos');
+      let photo_url: string | null = post.photo_url;
+      // The picture sits in the row until a person has seen it. Approving moves it to public storage,
+      // rejecting deletes it.
+      if (body.status === 'approved' && post.photo_data) {
+        const bytes = Buffer.from(String(post.photo_data).split(',')[1] ?? '', 'base64');
+        const { error } = await photos.upload(file, bytes, { contentType: 'image/jpeg', upsert: true });
+        if (error) throw new HttpError(500, `The photo could not be saved: ${error.message}`);
+        photo_url = photos.getPublicUrl(file).data.publicUrl;
+      }
+      if (body.status === 'rejected' && post.photo_url) {
+        const { error } = await photos.remove([file]);
+        if (error) throw new HttpError(500, `The photo could not be removed: ${error.message}`);
+        photo_url = null;
+      }
+      const updated = await rows(
+        db.from('community_posts')
+          .update({ status: body.status, photo_data: null, photo_url, reviewed_at: new Date().toISOString(), reviewed_by: staff.email })
+          .eq('id', body.id)
+          .select(COMMUNITY_COLUMNS)
+          .single(),
+      );
+      await audit(ctx, `COMMUNITY_POST_${body.status.toUpperCase()}`, 'community_post', updated.id, updated.subject, { kind: updated.kind });
       return updated;
     },
   },
