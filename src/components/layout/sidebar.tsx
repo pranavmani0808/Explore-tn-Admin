@@ -16,6 +16,7 @@ import {
   ShieldAlert,
   Users,
   HelpCircle,
+  MessageSquare,
   Star,
   Image,
   BookOpen,
@@ -107,6 +108,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onCloseMobile }) => {
       items: [
         { name: 'Users & RBAC Matrix', path: '/users', icon: Users, permission: 'manage_users' },
         { name: 'User Queries & Support Helpdesk', path: '/helpdesk', icon: HelpCircle, permission: 'manage_helpdesk' },
+        { name: 'Traveller Posts to Check', path: '/community', icon: MessageSquare, permission: 'manage_reviews' },
         { name: 'Reviews & Moderation', path: '/reviews', icon: Star, permission: 'manage_reviews' },
       ],
     },

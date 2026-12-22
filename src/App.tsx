@@ -25,6 +25,7 @@ import { DataQualityPage } from '@/modules/data-quality/data-quality-page';
 import { UsersPage } from '@/modules/users/users-page';
 import { HelpdeskPage } from '@/modules/helpdesk/helpdesk-page';
 import { ReviewsPage } from '@/modules/reviews/reviews-page';
+import { CommunityPage } from '@/modules/community/community-page';
 import { MediaPage } from '@/modules/media/media-page';
 import { GuidesPage } from '@/modules/guides/guides-page';
 import { ReportsPage } from '@/modules/reports/reports-page';
@@ -200,6 +201,14 @@ export function App() {
             element={
               <ProtectedRoute requiredPermission="manage_helpdesk" breadcrumbs={['Helpdesk', 'User Queries']}>
                 <HelpdeskPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/community"
+            element={
+              <ProtectedRoute requiredPermission="manage_reviews" breadcrumbs={['Community', 'Traveller Posts']}>
+                <CommunityPage />
               </ProtectedRoute>
             }
           />
