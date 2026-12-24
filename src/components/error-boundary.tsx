@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import type React from 'react';
+import { captureReactException } from '@sentry/react';
 
 type Props = { children: ReactNode };
 type State = { error: Error | null };
@@ -18,6 +19,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('[Explore TN Admin] screen crashed:', error, info.componentStack);
+    captureReactException(error, info);
   }
 
   private retry = () => this.setState({ error: null });
