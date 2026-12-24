@@ -1,4 +1,5 @@
 import React from 'react';
+import { wrapReactRouterRouting } from '@sentry/react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from '@/lib/auth/context';
 import { ProtectedRoute } from '@/components/layout/protected-route';
@@ -37,11 +38,14 @@ import { AuditPage } from '@/modules/audit/audit-page';
 import { SettingsPage } from '@/modules/settings/settings-page';
 import { HealthPage } from '@/modules/health/health-page';
 
+// Same routes; Sentry names page-speed reports after them.
+const SentryRoutes = wrapReactRouterRouting(Routes);
+
 export function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <Routes>
+        <SentryRoutes>
           {/* Staff Login */}
           <Route path="/login" element={<LoginPage />} />
           <Route path="/set-password" element={<SetPasswordPage />} />
@@ -309,7 +313,7 @@ export function App() {
 
           {/* Catch-all */}
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
-        </Routes>
+        </SentryRoutes>
       </BrowserRouter>
     </AuthProvider>
   );
