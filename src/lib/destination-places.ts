@@ -1,7 +1,7 @@
 // Same grouping as the main site (explore-tn-trails-main/src/lib/destination-places.ts). Change both together.
 import { haversineKm } from "./haversine";
 
-// Values allowed by the category CHECK on every places_<district> table, in display order.
+// Valid public.places categories, in display order.
 export const PLACE_GROUPS: [category: string, label: string][] = [
   ["falls", "Waterfalls"],
   ["viewpoint", "Viewpoints"],

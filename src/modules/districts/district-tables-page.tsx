@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { staffList, staffUpdate } from '@/lib/staff-api';
 import { siteDistrictUrl, sitePlaceUrl } from '@/lib/site-url';
 
-// One row of a places_<district> table: what the public district pages show.
+// One row of unified public.places: what the public district pages show.
 export type DbPlace = {
   id?: string;
   district: string;
@@ -27,7 +27,7 @@ export type DbPlace = {
   is_verified: boolean;
 };
 
-// Matches the CHECK constraint on every places_<district> table.
+// Matches valid public.places category values.
 const CATEGORIES = ['temple', 'fort', 'museum', 'park', 'lake', 'falls', 'beach', 'hill', 'cave', 'wildlife', 'heritage', 'market', 'viewpoint', 'adventure', 'other'];
 // Table names that differ from the public site's district slug.
 const SITE_SLUG: Record<string, string> = { nilgiris: 'the-nilgiris', tirupattur: 'tirupathur' };
