@@ -24,7 +24,24 @@ const EVENT_HOST = 'event_host'; // must match the Events host portal and the pl
 const STAFF_ROLES = new Set(['super_admin', 'admin', 'content_manager', 'event_moderator', 'community_moderator', 'organizer_manager', 'ai_admin', 'analyst', 'support_agent', 'system_admin']);
 const TRAVELER_ROLES = new Set(['explorer', 'scout', 'organizer']);
 const ACCOUNT_STATUSES = new Set(['active', 'suspended', 'pending']);
-const PLACE_TABLES = ['ariyalur', 'chengalpattu', 'chennai', 'coimbatore', 'cuddalore', 'dharmapuri', 'dindigul', 'erode', 'kallakurichi', 'kancheepuram', 'karur', 'krishnagiri', 'madurai', 'mayiladuthurai', 'nagapattinam', 'namakkal', 'nilgiris', 'perambalur', 'pudukkottai', 'ramanathapuram', 'ranipet', 'salem', 'sivaganga', 'tenkasi', 'thanjavur', 'theni', 'tiruchirappalli', 'tirunelveli', 'tirupattur', 'tiruppur', 'tiruvannamalai', 'tiruvarur', 'thoothukudi', 'vellore', 'viluppuram', 'virudhunagar', 'kanniyakumari', 'tiruvallur', 'around'].map((d) => `places_${d}`);
+const PLACE_DISTRICTS = new Set(['ariyalur', 'chengalpattu', 'chennai', 'coimbatore', 'cuddalore', 'dharmapuri', 'dindigul', 'erode', 'kallakurichi', 'kancheepuram', 'karur', 'krishnagiri', 'madurai', 'mayiladuthurai', 'nagapattinam', 'namakkal', 'nilgiris', 'perambalur', 'pudukkottai', 'ramanathapuram', 'ranipet', 'salem', 'sivaganga', 'tenkasi', 'thanjavur', 'theni', 'tiruchirappalli', 'tirunelveli', 'tirupattur', 'tiruppur', 'tiruvannamalai', 'tiruvarur', 'thoothukudi', 'vellore', 'viluppuram', 'virudhunagar', 'kanniyakumari', 'tiruvallur', 'around']);
+const PLACE_CATEGORIES = new Set(['temple', 'fort', 'museum', 'park', 'lake', 'falls', 'beach', 'hill', 'cave', 'wildlife', 'heritage', 'market', 'viewpoint', 'adventure', 'other']);
+const slugifyPlace = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+function normalizeDistrictKey(input: unknown): string {
+  const s = String(input ?? '').toLowerCase().trim().replace(/\s+district$/, '').replace(/^the[- ]+/, '');
+  const aliases: Record<string, string> = {
+    kanchipuram: 'kancheepuram', kanyakumari: 'kanniyakumari', trichy: 'tiruchirappalli',
+    tiruchirapalli: 'tiruchirappalli', tuticorin: 'thoothukudi', tirupur: 'tiruppur',
+    tirupathur: 'tirupattur', villupuram: 'viluppuram', ooty: 'nilgiris',
+  };
+  return aliases[s] ?? s;
+}
+function normalizePlaceCategory(input: unknown): string {
+  const c = String(input ?? '').toLowerCase().trim();
+  const aliases: Record<string, string> = { temples: 'temple', waterfalls: 'falls', waterfall: 'falls', hills: 'hill', beaches: 'beach', viewpoints: 'viewpoint', forts: 'fort', museums: 'museum', parks: 'park', lakes: 'lake', caves: 'cave', markets: 'market' };
+  const resolved = aliases[c] ?? c;
+  return PLACE_CATEGORIES.has(resolved) ? resolved : 'other';
+}
 
 const need = (cond: unknown, message: string) => {
   if (!cond) throw new HttpError(400, message);
@@ -142,7 +159,7 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
         count(db, 'user_queries', ['status', 'open']),
         count(db, 'user_reviews', ['status', 'flagged']),
         count(db, 'saved_trips'),
-        Promise.all(PLACE_TABLES.map((t) => count(db, t))).then((n) => n.reduce((a, b) => a + b, 0)),
+        count(db, 'places'),
       ]);
       // Same totals the Users and Events pages show: database rows plus main-site (Clerk) accounts, matched by
       // email; registry events plus built-in events, minus the ones staff hid.
@@ -282,6 +299,28 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
           .update({ status: body.status, review_notes: body.review_notes ?? null, reviewed_by: staff.email, updated_at: new Date().toISOString() })
           .eq('id', body.id).neq('category', EVENT_REGISTRY).select('*').single(),
       );
+      if (body.status === 'approved') {
+        const distKey = normalizeDistrictKey(updated.district);
+        const dbDistrict = PLACE_DISTRICTS.has(distKey) && distKey !== 'around' ? distKey : null;
+        const baseSlug = slugifyPlace(String(updated.name ?? '')) || `place-${updated.id.slice(0, 8)}`;
+        const existing = await rows(db.from('places').select('id').eq('slug', baseSlug).maybeSingle());
+        if (!existing) {
+          await rows(db.from('places').insert({
+            name: updated.name,
+            slug: baseSlug,
+            district: dbDistrict,
+            source_table: 'places',
+            category: normalizePlaceCategory(updated.category),
+            description: updated.description ?? null,
+            address: updated.address ?? null,
+            latitude: updated.latitude ?? null,
+            longitude: updated.longitude ?? null,
+            image_url: /^https:\/\/\S+$/.test(updated.image_url ?? '') ? updated.image_url : null,
+            is_verified: true,
+            updated_at: new Date().toISOString(),
+          }).select('id').single());
+        }
+      }
       await audit(ctx, `SUGGESTION_${body.status.toUpperCase()}`, 'place_suggestion', body.id, updated.name, { review_notes: body.review_notes });
       return updated;
     },
@@ -357,40 +396,41 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
     },
   },
 
-  // Places shown on the public district pages (places_<district> tables). Staff set or clear each photo.
+  // Places stored in unified public.places. Staff create, edit, delete, or set/clear each photo.
   places: {
     permission: 'manage_places',
     list: async ({ db }) => {
-      const perTable = await Promise.all(
-        PLACE_TABLES.map(async (t) => {
-          const { data, error } = await db.from(t).select('id, name, slug, category, sub_category, description, address, latitude, longitude, rating, entry_fee, timings, best_season, tags, image_url, is_verified').order('name');
-          // A table whose migration has not run yet must not take the other districts down.
-          if (error?.code === 'PGRST205') return [];
-          if (error) throw new HttpError(500, error.message);
-          return data.map((r: any) => ({ ...r, district: t.slice('places_'.length) }));
-        }),
-      );
-      return perTable.flat();
+      const cols = 'id, name, slug, category, sub_category, description, address, latitude, longitude, rating, entry_fee, timings, best_season, tags, image_url, is_verified, district';
+      const all: any[] = [];
+      for (let from = 0; ; from += 1000) {
+        const batch = await rows(db.from('places').select(cols).order('id').range(from, from + 999));
+        all.push(...batch.map((r: any) => ({ ...r, district: r.district || 'around' })));
+        if (batch.length < 1000) break;
+      }
+      return all.sort((a, b) => String(a.name ?? '').localeCompare(String(b.name ?? '')));
     },
     update: async (ctx) => {
       const { db, body } = ctx;
-      const table = `places_${body.district}`;
-      need(PLACE_TABLES.includes(table), 'Unknown district');
-      const cols = 'id, name, slug, category, sub_category, description, address, latitude, longitude, rating, entry_fee, timings, best_season, image_url, is_verified';
+      const cols = 'id, name, slug, category, sub_category, description, address, latitude, longitude, rating, entry_fee, timings, best_season, image_url, is_verified, district';
 
       if (body.action === 'delete') {
         need(body.id, 'id is required');
-        const gone = await rows(db.from(table).delete().eq('id', body.id).select('id, name').single());
-        await audit(ctx, 'PLACE_DELETED', 'place', gone.id, gone.name, { district: body.district });
-        return { ...gone, district: body.district };
+        const gone = await rows(db.from('places').delete().eq('id', body.id).select('id, name, district').single());
+        const dist = gone.district || body.district || 'around';
+        await audit(ctx, 'PLACE_DELETED', 'place', gone.id, gone.name, { district: dist });
+        return { ...gone, district: dist };
       }
 
       if (body.action === 'save') {
+        const district = normalizeDistrictKey(body.district);
+        need(PLACE_DISTRICTS.has(district), 'Unknown district');
+        const dbDistrict = district === 'around' ? null : district;
         const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
         const num = (v: unknown) => (v === '' || v == null ? null : Number(v));
         const place = {
           name: text(body.name),
-          slug: text(body.slug) ?? String(body.name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+          slug: text(body.slug) ?? slugifyPlace(String(body.name ?? '')),
+          district: dbDistrict,
           category: text(body.category) ?? 'other',
           sub_category: text(body.sub_category),
           description: text(body.description),
@@ -410,19 +450,21 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
         need(!place.image_url || /^https:\/\/\S+$/.test(place.image_url), 'The image must be an https:// link');
         need([place.latitude, place.longitude].every((n) => n === null || Number.isFinite(n)), 'Latitude and longitude must be numbers');
         const saved = body.id
-          ? await rows(db.from(table).update(place).eq('id', body.id).select(cols).single())
-          : await rows(db.from(table).insert(place).select(cols).single());
-        await audit(ctx, body.id ? 'PLACE_UPDATED' : 'PLACE_CREATED', 'place', saved.id, saved.name, { district: body.district });
-        return { ...saved, district: body.district };
+          ? await rows(db.from('places').update(place).eq('id', body.id).select(cols).single())
+          : await rows(db.from('places').insert({ ...place, source_table: 'places' }).select(cols).single());
+        const outDistrict = saved.district || 'around';
+        await audit(ctx, body.id ? 'PLACE_UPDATED' : 'PLACE_CREATED', 'place', saved.id, saved.name, { district: outDistrict });
+        return { ...saved, district: outDistrict };
       }
 
       // Default: set or clear just the photo (Media > Place photos).
       need(body.id, 'id is required');
       const image = body.image_url ? String(body.image_url).trim() : null;
       need(!image || /^https:\/\/[^\s]+$/.test(image), 'The image must be an https:// link');
-      const updated = await rows(db.from(table).update({ image_url: image, updated_at: new Date().toISOString() }).eq('id', body.id).select(cols).single());
-      await audit(ctx, image ? 'PLACE_IMAGE_SET' : 'PLACE_IMAGE_REMOVED', 'place', body.id, updated.name, { district: body.district, image_url: image });
-      return { ...updated, district: body.district };
+      const updated = await rows(db.from('places').update({ image_url: image, updated_at: new Date().toISOString() }).eq('id', body.id).select(cols).single());
+      const outDistrict = updated.district || 'around';
+      await audit(ctx, image ? 'PLACE_IMAGE_SET' : 'PLACE_IMAGE_REMOVED', 'place', body.id, updated.name, { district: outDistrict, image_url: image });
+      return { ...updated, district: outDistrict };
     },
   },
 

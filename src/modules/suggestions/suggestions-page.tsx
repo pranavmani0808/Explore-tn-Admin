@@ -139,7 +139,7 @@ export const SuggestionsPage: React.FC = () => {
         title={activeModal?.action === 'approved' ? 'Approve suggestion' : 'Reject suggestion'}
         description={
           activeModal?.action === 'approved'
-            ? `Mark "${activeModal?.item.name}" as approved? This records the decision; adding the place to the public catalog is still a separate step.`
+            ? `Approve "${activeModal?.item.name}" and add it to the public places catalog?`
             : `Reject "${activeModal?.item.name}"?`
         }
         variant={activeModal?.action === 'approved' ? 'primary' : 'danger'}

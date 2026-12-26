@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { staffList, staffUpdate } from '@/lib/staff-api';
 import MEDIA from '@/lib/media-manifest.json';
 
-// Photos of the places on the public district pages (places_<district>.image_url).
+// Photos of the places in public.places shown on the public district pages.
 type Place = { id: string; name: string; slug: string; category: string; image_url: string | null; district: string };
 type Media = { url: string; subject: string | null; author: string | null };
 const LIBRARY = (MEDIA as Media[]).filter((m) => m.subject);
