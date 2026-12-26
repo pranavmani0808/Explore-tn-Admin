@@ -258,8 +258,7 @@ export const UsersPage: React.FC = () => {
 
       {!loading && !mainSiteConnected && (
         <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs">
-          Main-site accounts aren't listed: travelers sign in with Clerk, and the staff API has no CLERK_SECRET_KEY. Add the
-          main site's CLERK_SECRET_KEY to this app's environment to see every account.
+          Main-site Supabase Auth accounts could not be listed right now; showing database records only.
         </div>
       )}
 

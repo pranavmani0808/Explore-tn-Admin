@@ -59,53 +59,56 @@ const count = async (db: SupabaseClient, table: string, filter?: [string, string
   return n ?? 0;
 };
 
-// Main-site travelers sign in with Clerk, so many never get a public.users row.
-// shortcut: reads up to 2,000 Clerk users; page further when the site grows past that.
-type ClerkUser = { id: string; email: string; name: string; created_at: string; last_sign_in_at: string | null };
-async function clerkUsers(): Promise<ClerkUser[] | null> {
-  const key = process.env.CLERK_SECRET_KEY;
-  if (!key) return null;
-  const out: ClerkUser[] = [];
-  for (let offset = 0; offset < 2000; offset += 500) {
-    const res = await fetch(`https://api.clerk.com/v1/users?limit=500&offset=${offset}&order_by=-created_at`, { headers: { authorization: `Bearer ${key}` } });
-    if (!res.ok) throw new HttpError(502, `Clerk returned ${res.status} when listing main-site accounts`);
-    const page: any[] = await res.json();
-    for (const u of page) {
-      const primary = u.email_addresses?.find((e: any) => e.id === u.primary_email_address_id) ?? u.email_addresses?.[0];
+// Main-site travelers and staff both live in Supabase Auth (auth.users); travelers may not yet have a public.users row.
+// shortcut: reads up to 10,000 Supabase Auth users; page further when the site grows past that.
+type AuthUserSummary = { id: string; email: string; name: string; created_at: string; last_sign_in_at: string | null };
+async function listAuthUsers(db: SupabaseClient): Promise<AuthUserSummary[]> {
+  const out: AuthUserSummary[] = [];
+  for (let page = 1; page <= 10; page++) {
+    const { data, error } = await db.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) throw new HttpError(502, `Supabase Auth returned an error when listing accounts: ${error.message}`);
+    const list = data?.users ?? [];
+    for (const u of list) {
+      const email = (u.email ?? '').toLowerCase();
+      if (!email) continue;
+      const meta = (u.user_metadata ?? {}) as Record<string, unknown>;
+      const name = String(meta.full_name || meta.name || email.split('@')[0] || '');
       out.push({
         id: u.id,
-        email: (primary?.email_address ?? '').toLowerCase(),
-        name: [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || '',
-        created_at: new Date(u.created_at).toISOString(),
-        last_sign_in_at: u.last_sign_in_at ? new Date(u.last_sign_in_at).toISOString() : null,
+        email,
+        name,
+        created_at: u.created_at ?? new Date().toISOString(),
+        last_sign_in_at: u.last_sign_in_at ?? null,
       });
     }
-    if (page.length < 500) break;
+    if (list.length < 1000) break;
   }
   return out;
 }
 
-async function clerkUser(id: string): Promise<ClerkUser | null> {
-  return (await clerkUsers())?.find((u) => u.id === id) ?? null;
-}
+const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
 // Permanently removes an account everywhere the Users page reads it from: the public.users row (its profile,
-// stats, visits, trips and reviews go with it), the Supabase login, and the main-site (Clerk) account.
+// stats, visits, trips and reviews go with it) and the Supabase Auth account.
 async function deleteAccount(ctx: Ctx) {
   const { db, staff, body } = ctx;
   const id = String(body.id);
   const row = await rows(db.from('users').select('email, role').eq('id', id).maybeSingle());
-  const email: string | undefined = row?.email ?? (id.startsWith('user_') ? (await clerkUser(id))?.email : undefined);
+  let authMatch: AuthUserSummary | null = null;
+  if (row?.email || isUuid(id)) {
+    const authUsers = await listAuthUsers(db);
+    authMatch =
+      authUsers.find((u) => u.id === id) ??
+      (row?.email ? authUsers.find((u) => u.email === String(row.email).toLowerCase()) : undefined) ??
+      null;
+  }
+  const email: string | undefined = row?.email ?? authMatch?.email;
   if (!email) throw new HttpError(404, 'User not found');
   if (row && STAFF_ROLES.has(row.role) && !hasPermission(staff.role, 'manage_rbac')) throw new HttpError(403, 'Only a Super Admin can delete staff accounts');
 
-  const clerk = (await clerkUsers())?.find((c) => c.id === id || c.email === email.toLowerCase());
-  if (clerk) {
-    const res = await fetch(`https://api.clerk.com/v1/users/${clerk.id}`, { method: 'DELETE', headers: { authorization: `Bearer ${process.env.CLERK_SECRET_KEY}` } });
-    if (!res.ok && res.status !== 404) throw new HttpError(502, `Clerk returned ${res.status} when deleting the main-site account`);
-  }
-  if (!id.startsWith('user_')) {
-    const { error } = await db.auth.admin.deleteUser(id);
+  const authDeleteId = authMatch?.id ?? (isUuid(id) ? id : null);
+  if (authDeleteId) {
+    const { error } = await db.auth.admin.deleteUser(authDeleteId);
     if (error && error.status !== 404) throw new HttpError(400, error.message);
   }
   if (row) await rows(db.from('users').delete().eq('id', id).select('id'));
@@ -148,9 +151,9 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
   stats: {
     permission: 'view_dashboard',
     list: async ({ db }) => {
-      const [userRows, clerk, registry, suggestions, queries, reviews, trips, places] = await Promise.all([
+      const [userRows, authUsers, registry, suggestions, queries, reviews, trips, places] = await Promise.all([
         rows(db.from('users').select('email, role')),
-        clerkUsers(),
+        listAuthUsers(db),
         eventRegistry(db),
         db.from('place_suggestions').select('*', { count: 'exact', head: true }).eq('status', 'pending').neq('category', EVENT_REGISTRY).then(({ count: n, error }) => {
           if (error) throw new HttpError(500, error.message);
@@ -161,9 +164,9 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
         count(db, 'saved_trips'),
         count(db, 'places'),
       ]);
-      // Same totals the Users and Events pages show: database rows plus main-site (Clerk) accounts, matched by
+      // Same totals the Users and Events pages show: database rows plus Supabase Auth accounts, matched by
       // email; registry events plus built-in events, minus the ones staff hid.
-      const users = new Set([...userRows.map((u: any) => String(u.email).toLowerCase()), ...(clerk ?? []).map((c) => c.email)]).size;
+      const users = new Set([...userRows.map((u: any) => String(u.email).toLowerCase()), ...authUsers.map((c) => c.email)]).size;
       const staff = userRows.filter((u: any) => STAFF_ROLES.has((u.role || '').toLowerCase())).length;
       const hidden = new Set<string>(registry.data.deletedIds ?? []);
       const events = [...(registry.data.events ?? []), ...EXPLORE_TN_EVENTS].filter((e: any) => !hidden.has(e.id)).length;
@@ -173,18 +176,21 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
 
   users: {
     permission: 'manage_users',
-    // Every database row plus every main-site (Clerk) account, matched by email.
+    // Every database row plus every Supabase Auth account, matched by email.
     list: async ({ db }) => {
-      const [dbRows, clerk] = await Promise.all([rows(db.from('users').select('id, name, email, role, status, suspended_until, created_at')), clerkUsers()]);
+      const [dbRows, authUsers] = await Promise.all([
+        rows(db.from('users').select('id, name, email, role, status, suspended_until, created_at')),
+        listAuthUsers(db),
+      ]);
       const byEmail = new Map<string, any>(dbRows.map((r: any) => [r.email.toLowerCase(), { ...r, source: 'database', last_sign_in_at: null }]));
-      for (const c of clerk ?? []) {
-        const row = byEmail.get(c.email);
-        byEmail.set(c.email, row
-          ? { ...row, name: row.name || c.name, source: 'main site', clerk_id: c.id, last_sign_in_at: c.last_sign_in_at }
-          : { id: c.id, email: c.email, name: c.name || c.email.split('@')[0], role: 'explorer', status: 'active', created_at: c.created_at, source: 'main site', clerk_id: c.id, last_sign_in_at: c.last_sign_in_at });
+      for (const u of authUsers) {
+        const row = byEmail.get(u.email);
+        byEmail.set(u.email, row
+          ? { ...row, name: row.name || u.name, source: 'main site', last_sign_in_at: u.last_sign_in_at }
+          : { id: u.id, email: u.email, name: u.name || u.email.split('@')[0], role: 'explorer', status: 'active', created_at: u.created_at, source: 'main site', last_sign_in_at: u.last_sign_in_at });
       }
       const users = [...byEmail.values()].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
-      return { users, mainSiteConnected: clerk !== null };
+      return { users, mainSiteConnected: true };
     },
     update: async (ctx) => {
       const { db, staff, body } = ctx;
@@ -201,11 +207,17 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
 
       let current = await rows(db.from('users').select('email, role, status').eq('id', body.id).maybeSingle());
       if (!current) {
-        // A main-site account with no row yet: create it under the Clerk id, as the main site would.
-        const c = String(body.id).startsWith('user_') ? await clerkUser(body.id) : null;
-        if (!c) throw new HttpError(404, 'User not found');
-        await rows(db.from('users').insert({ id: c.id, email: c.email, name: c.name || c.email.split('@')[0], role: 'explorer', status: 'active' }));
-        current = { email: c.email, role: 'explorer', status: 'active' };
+        // A Supabase Auth account with no public.users row yet: create it under its UUID.
+        const { data: authRes } = isUuid(String(body.id))
+          ? await db.auth.admin.getUserById(String(body.id))
+          : { data: { user: null } };
+        const u = authRes?.user;
+        if (!u?.email) throw new HttpError(404, 'User not found');
+        const email = u.email.toLowerCase();
+        const meta = (u.user_metadata ?? {}) as Record<string, unknown>;
+        const name = String(meta.full_name || meta.name || email.split('@')[0] || 'Explorer');
+        await rows(db.from('users').insert({ id: u.id, email, name, role: 'explorer', status: 'active' }));
+        current = { email, role: 'explorer', status: 'active' };
       }
       const touchesStaff = STAFF_ROLES.has(current.role) || (patch.role && STAFF_ROLES.has(patch.role));
       if (touchesStaff && !hasPermission(staff.role, 'manage_rbac')) throw new HttpError(403, 'Only a Super Admin can change staff accounts');
