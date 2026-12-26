@@ -29,7 +29,7 @@ export type DbPlace = {
 
 // Matches valid public.places category values.
 const CATEGORIES = ['temple', 'fort', 'museum', 'park', 'lake', 'falls', 'beach', 'hill', 'cave', 'wildlife', 'heritage', 'market', 'viewpoint', 'adventure', 'other'];
-// Table names that differ from the public site's district slug.
+// public.places.district keys that differ from the public site's district slug.
 const SITE_SLUG: Record<string, string> = { nilgiris: 'the-nilgiris', tirupattur: 'tirupathur' };
 const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 
