@@ -210,7 +210,7 @@ export const UsersPage: React.FC = () => {
       render: (u) => {
         if (u.id === me?.id) return <span className="text-xs font-mono text-zinc-500">You</span>;
         if (isStaffRole(u.role) && !canManageStaff) return null;
-        const isSuper = u.role === 'SUPER_ADMIN'; // the staff API refuses to suspend or delete these
+        const isSuper = u.role === 'SUPER_ADMIN'; // the staff API refuses to suspend these
         return (
         <div className="flex items-center justify-end gap-1.5">
           <button
@@ -267,7 +267,7 @@ export const UsersPage: React.FC = () => {
               <UserX className="size-3.5" />
             </button>
           )}
-          {!isSuper && (
+          {!isProtectedSuperAdmin(u.email) && (
             <button
               onClick={() => setDeleteTarget(u)}
               className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
