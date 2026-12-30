@@ -59,58 +59,70 @@ const count = async (db: SupabaseClient, table: string, filter?: [string, string
   return n ?? 0;
 };
 
-// Main-site travelers sign in with Clerk, so many never get a public.users row.
-// shortcut: reads up to 2,000 Clerk users; page further when the site grows past that.
-type ClerkUser = { id: string; email: string; name: string; created_at: string; last_sign_in_at: string | null };
-async function clerkUsers(): Promise<ClerkUser[] | null> {
-  const key = process.env.CLERK_SECRET_KEY;
-  if (!key) return null;
-  const out: ClerkUser[] = [];
-  for (let offset = 0; offset < 2000; offset += 500) {
-    const res = await fetch(`https://api.clerk.com/v1/users?limit=500&offset=${offset}&order_by=-created_at`, { headers: { authorization: `Bearer ${key}` } });
-    if (!res.ok) throw new HttpError(502, `Clerk returned ${res.status} when listing main-site accounts`);
-    const page: any[] = await res.json();
-    for (const u of page) {
-      const primary = u.email_addresses?.find((e: any) => e.id === u.primary_email_address_id) ?? u.email_addresses?.[0];
-      out.push({
-        id: u.id,
-        email: (primary?.email_address ?? '').toLowerCase(),
-        name: [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || '',
-        created_at: new Date(u.created_at).toISOString(),
-        last_sign_in_at: u.last_sign_in_at ? new Date(u.last_sign_in_at).toISOString() : null,
-      });
-    }
-    if (page.length < 500) break;
+// Everyone signs in with Supabase Auth: the main site, this console and the Events host portal.
+// Accounts are matched to public.users by email, because older rows can carry another id.
+// shortcut: reads up to 10,000 logins; page further when the site grows past that.
+const emailOf = (u: { email?: string | null }) => String(u.email ?? '').toLowerCase();
+async function authUsers(db: SupabaseClient): Promise<User[]> {
+  const out: User[] = [];
+  for (let page = 1; page <= 10; page++) {
+    const { data, error } = await db.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) throw new HttpError(500, error.message);
+    out.push(...data.users);
+    if (data.users.length < 1000) break;
   }
   return out;
 }
 
-async function clerkUser(id: string): Promise<ClerkUser | null> {
-  return (await clerkUsers())?.find((u) => u.id === id) ?? null;
+const LOGIN_ENTITY = 'login'; // must match src/lib/login-log.server.ts in the main site
+const WEEK_HOURS = 7 * 24;
+const FOREVER_HOURS = 876000;
+
+// The account a request points at: its public.users row, its login, or both.
+async function findAccount(db: SupabaseClient, id: string) {
+  const logins = await authUsers(db);
+  let row = await rows(db.from('users').select('id, name, email, role, status').eq('id', id).maybeSingle());
+  const login = logins.find((u) => u.id === id) ?? (row && logins.find((u) => emailOf(u) === emailOf(row)));
+  if (!row && login) row = await rows(db.from('users').select('id, name, email, role, status').eq('email', emailOf(login)).maybeSingle());
+  if (!row && !login) throw new HttpError(404, 'User not found');
+  return { row, login, email: emailOf(row ?? login), role: String(row?.role ?? 'explorer') };
 }
 
-// Permanently removes an account everywhere the Users page reads it from: the public.users row (its profile,
-// stats, visits, trips and reviews go with it), the Supabase login, and the main-site (Clerk) account.
-async function deleteAccount(ctx: Ctx) {
-  const { db, staff, body } = ctx;
-  const id = String(body.id);
-  const row = await rows(db.from('users').select('email, role').eq('id', id).maybeSingle());
-  const email: string | undefined = row?.email ?? (id.startsWith('user_') ? (await clerkUser(id))?.email : undefined);
-  if (!email) throw new HttpError(404, 'User not found');
-  if (row && STAFF_ROLES.has(row.role) && !hasPermission(staff.role, 'manage_rbac')) throw new HttpError(403, 'Only a Super Admin can delete staff accounts');
+function guardAccount(ctx: Ctx, account: Awaited<ReturnType<typeof findAccount>>, verb: string) {
+  if (account.login?.id === ctx.staff.id || account.row?.id === ctx.staff.id) throw new HttpError(400, 'You cannot change your own account here');
+  if (account.role === 'super_admin' && verb !== 'change') throw new HttpError(403, `A Super Admin account cannot be ${verb}`);
+  if (STAFF_ROLES.has(account.role) && !hasPermission(ctx.staff.role, 'manage_rbac')) throw new HttpError(403, 'Only a Super Admin can change staff accounts');
+}
 
-  const clerk = (await clerkUsers())?.find((c) => c.id === id || c.email === email.toLowerCase());
-  if (clerk) {
-    const res = await fetch(`https://api.clerk.com/v1/users/${clerk.id}`, { method: 'DELETE', headers: { authorization: `Bearer ${process.env.CLERK_SECRET_KEY}` } });
-    if (!res.ok && res.status !== 404) throw new HttpError(502, `Clerk returned ${res.status} when deleting the main-site account`);
+// Permanently removes an account: the public.users row (its profile, stats, visits, trips and reviews
+// go with it), its sign-in notes and its login.
+async function deleteAccount(ctx: Ctx) {
+  const { db, body } = ctx;
+  const account = await findAccount(db, String(body.id));
+  guardAccount(ctx, account, 'deleted');
+  const { row, login, email, role } = account;
+  if (row) await rows(db.from('users').delete().eq('id', row.id).select('id'));
+  await rows(db.from('audit_logs').delete().eq('entity_type', LOGIN_ENTITY).eq('entity_name', email).select('id'));
+  // Last, so trying again after a failure still finds the account.
+  if (login) {
+    const { error } = await db.auth.admin.deleteUser(login.id);
+    if (error && error.status !== 404) throw new HttpError(500, error.message);
   }
-  if (!id.startsWith('user_')) {
-    const { error } = await db.auth.admin.deleteUser(id);
-    if (error && error.status !== 404) throw new HttpError(400, error.message);
-  }
-  if (row) await rows(db.from('users').delete().eq('id', id).select('id'));
-  await audit(ctx, 'USER_DELETED', 'user', id, email, { role: row?.role ?? 'explorer' });
-  return { id, deleted: true };
+  await audit(ctx, 'USER_DELETED', 'user', String(body.id), email, { role });
+  return { id: body.id, deleted: true };
+}
+
+// Removes only the older row that has the same email as a newer login. The login stays, and the main site
+// makes a fresh account at the next sign-in.
+async function removeOldAccount(ctx: Ctx) {
+  const { db, body } = ctx;
+  const account = await findAccount(db, String(body.id));
+  guardAccount(ctx, account, 'removed');
+  const { row, login, email, role } = account;
+  if (!row || !login || row.id === login.id) throw new HttpError(400, 'This account has no newer login with the same email');
+  await rows(db.from('users').delete().eq('id', row.id).select('id'));
+  await audit(ctx, 'OLD_ACCOUNT_REMOVED', 'user', row.id, email, { role, newer_login: login.id });
+  return { id: row.id, deleted: true };
 }
 
 async function audit(ctx: Ctx, action: string, entityType: string, entityId: string, entityName: string, details: unknown) {
@@ -148,9 +160,9 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
   stats: {
     permission: 'view_dashboard',
     list: async ({ db }) => {
-      const [userRows, clerk, registry, suggestions, queries, reviews, trips, places] = await Promise.all([
+      const [userRows, logins, registry, suggestions, queries, reviews, trips, places] = await Promise.all([
         rows(db.from('users').select('email, role')),
-        clerkUsers(),
+        authUsers(db),
         eventRegistry(db),
         db.from('place_suggestions').select('*', { count: 'exact', head: true }).eq('status', 'pending').neq('category', EVENT_REGISTRY).then(({ count: n, error }) => {
           if (error) throw new HttpError(500, error.message);
@@ -161,9 +173,9 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
         count(db, 'saved_trips'),
         count(db, 'places'),
       ]);
-      // Same totals the Users and Events pages show: database rows plus main-site (Clerk) accounts, matched by
+      // Same totals the Users and Events pages show: database rows plus logins, matched by
       // email; registry events plus built-in events, minus the ones staff hid.
-      const users = new Set([...userRows.map((u: any) => String(u.email).toLowerCase()), ...(clerk ?? []).map((c) => c.email)]).size;
+      const users = new Set([...userRows.map((u: any) => String(u.email).toLowerCase()), ...logins.filter((u) => u.app_metadata?.role !== EVENT_HOST).map(emailOf)]).size;
       const staff = userRows.filter((u: any) => STAFF_ROLES.has((u.role || '').toLowerCase())).length;
       const hidden = new Set<string>(registry.data.deletedIds ?? []);
       const events = [...(registry.data.events ?? []), ...EXPLORE_TN_EVENTS].filter((e: any) => !hidden.has(e.id)).length;
@@ -173,55 +185,81 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
 
   users: {
     permission: 'manage_users',
-    // Every database row plus every main-site (Clerk) account, matched by email.
+    // Every database row plus every login that has no row yet, matched by email. Event hosts without a
+    // row are managed on the Events page.
     list: async ({ db }) => {
-      const [dbRows, clerk] = await Promise.all([rows(db.from('users').select('id, name, email, role, status, suspended_until, created_at')), clerkUsers()]);
-      const byEmail = new Map<string, any>(dbRows.map((r: any) => [r.email.toLowerCase(), { ...r, source: 'database', last_sign_in_at: null }]));
-      for (const c of clerk ?? []) {
-        const row = byEmail.get(c.email);
-        byEmail.set(c.email, row
-          ? { ...row, name: row.name || c.name, source: 'main site', clerk_id: c.id, last_sign_in_at: c.last_sign_in_at }
-          : { id: c.id, email: c.email, name: c.name || c.email.split('@')[0], role: 'explorer', status: 'active', created_at: c.created_at, source: 'main site', clerk_id: c.id, last_sign_in_at: c.last_sign_in_at });
+      const [dbRows, logins] = await Promise.all([rows(db.from('users').select('id, name, email, role, status, suspended_until, created_at')), authUsers(db)]);
+      const byEmail = new Map<string, any>(dbRows.map((r: any) => [emailOf(r), { ...r, has_login: false, last_sign_in_at: null, older_account: false }]));
+      for (const u of logins) {
+        const email = emailOf(u);
+        const row = byEmail.get(email);
+        const signIn = { has_login: true, last_sign_in_at: u.last_sign_in_at ?? null };
+        if (row) byEmail.set(email, { ...row, ...signIn, older_account: row.id !== u.id });
+        else if (u.app_metadata?.role !== EVENT_HOST)
+          byEmail.set(email, { id: u.id, email, name: u.user_metadata?.full_name || u.user_metadata?.name || email.split('@')[0], role: 'explorer', status: 'active', suspended_until: null, created_at: u.created_at, ...signIn, older_account: false });
       }
-      const users = [...byEmail.values()].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
-      return { users, mainSiteConnected: clerk !== null };
+      return { users: [...byEmail.values()].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))) };
     },
     update: async (ctx) => {
-      const { db, staff, body } = ctx;
+      const { db, body } = ctx;
       need(body.id, 'id is required');
-      need(body.id !== staff.id, 'You cannot change your own account here');
       if (body.action === 'delete') return deleteAccount(ctx);
+      if (body.action === 'remove-old') return removeOldAccount(ctx);
       const patch: Record<string, any> = pick(body, ['name', 'role', 'status']);
       // One-week suspension; a database job (pg_cron 'lift-ended-suspensions') sets the account active again.
-      if (body.action === 'suspend') Object.assign(patch, { status: 'suspended', suspended_until: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString() });
+      const oneWeek = body.action === 'suspend' && body.duration !== 'forever';
+      if (body.action === 'suspend') Object.assign(patch, { status: 'suspended', suspended_until: oneWeek ? new Date(Date.now() + WEEK_HOURS * 3600 * 1000).toISOString() : null });
+      if (body.action === 'unsuspend') Object.assign(patch, { status: 'active', suspended_until: null });
       if (patch.role) patch.role = String(patch.role).toLowerCase();
       if (patch.status) patch.status = String(patch.status).toLowerCase();
       need(!patch.role || STAFF_ROLES.has(patch.role) || TRAVELER_ROLES.has(patch.role), 'Unknown role');
       need(!patch.status || ACCOUNT_STATUSES.has(patch.status), 'Unknown status');
 
-      let current = await rows(db.from('users').select('email, role, status').eq('id', body.id).maybeSingle());
-      if (!current) {
-        // A main-site account with no row yet: create it under the Clerk id, as the main site would.
-        const c = String(body.id).startsWith('user_') ? await clerkUser(body.id) : null;
-        if (!c) throw new HttpError(404, 'User not found');
-        await rows(db.from('users').insert({ id: c.id, email: c.email, name: c.name || c.email.split('@')[0], role: 'explorer', status: 'active' }));
-        current = { email: c.email, role: 'explorer', status: 'active' };
-      }
-      const touchesStaff = STAFF_ROLES.has(current.role) || (patch.role && STAFF_ROLES.has(patch.role));
-      if (touchesStaff && !hasPermission(staff.role, 'manage_rbac')) throw new HttpError(403, 'Only a Super Admin can change staff accounts');
+      const account = await findAccount(db, String(body.id));
+      const { login, email } = account;
+      const statusChanges = Boolean(patch.status) && (patch.status !== (account.row?.status ?? 'active') || body.action === 'suspend');
+      guardAccount(ctx, account, statusChanges && patch.status !== 'active' ? 'suspended' : 'change');
+      if (patch.role && STAFF_ROLES.has(patch.role) && !hasPermission(ctx.staff.role, 'manage_rbac')) throw new HttpError(403, 'Only a Super Admin can change staff accounts');
       if (body.password !== undefined) {
-        need(STAFF_ROLES.has(current.role), 'Passwords can only be set here for staff accounts');
+        need(STAFF_ROLES.has(account.role), 'Passwords can only be set here for staff accounts');
         need(String(body.password).length >= 8, 'The new password must be at least 8 characters');
-        const { error } = await db.auth.admin.updateUserById(body.id, { password: String(body.password) });
+        if (!login) throw new HttpError(400, 'This account has no login');
+        const { error } = await db.auth.admin.updateUserById(login.id, { password: String(body.password) });
         if (error) throw new HttpError(400, error.message);
-        await audit(ctx, 'STAFF_PASSWORD_CHANGED', 'user', body.id, current.email, {}); // never log the password
+        await audit(ctx, 'STAFF_PASSWORD_CHANGED', 'user', body.id, email, {}); // never log the password
       }
 
+      // A login with no row yet: create it as the main site would, so the status has somewhere to live.
+      const rowId = account.row?.id ?? login!.id;
+      if (!account.row) await rows(db.from('users').insert({ id: rowId, email, name: patch.name || email.split('@')[0], role: 'explorer', status: 'active' }));
+
+      // The status keeps them out of the main site and this console; the ban also stops new sign-ins everywhere.
+      if (statusChanges && login) {
+        const ban_duration = patch.status !== 'suspended' ? 'none' : `${oneWeek ? WEEK_HOURS : FOREVER_HOURS}h`;
+        const { error } = await db.auth.admin.updateUserById(login.id, { ban_duration });
+        if (error) throw new HttpError(500, error.message);
+      }
       // A status set by hand (active, or suspended with no end date) replaces any timed suspension.
-      if (body.action !== 'suspend' && patch.status && patch.status !== current.status) patch.suspended_until = null;
-      const updated = await rows(db.from('users').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', body.id).select('id, name, email, role, status, suspended_until, created_at').single());
-      await audit(ctx, 'USER_UPDATED', 'user', body.id, current.email, patch);
+      if (statusChanges && patch.suspended_until === undefined) patch.suspended_until = null;
+      const updated = await rows(db.from('users').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', rowId).select('id, name, email, role, status, suspended_until, created_at').single());
+      const action = !statusChanges ? 'USER_UPDATED' : patch.status === 'suspended' ? 'USER_SUSPENDED' : 'USER_UPDATED';
+      await audit(ctx, body.action === 'unsuspend' ? 'USER_UNSUSPENDED' : action, 'user', rowId, email, patch);
       return updated;
+    },
+  },
+
+  // Main-site sign-ins, noted by the main site (src/lib/login-log.server.ts there).
+  logins: {
+    permission: 'manage_users',
+    list: async ({ db }) => {
+      const notes = await rows(db.from('audit_logs').select('id, action, role, entity_id, entity_name, details, created_at').eq('entity_type', LOGIN_ENTITY).order('created_at', { ascending: false }).limit(500));
+      return notes.map((n: any) => {
+        let firstLogin = false;
+        try {
+          firstLogin = JSON.parse(n.details || '{}').first_login === true;
+        } catch {}
+        return { id: n.id, user_id: n.entity_id, email: n.entity_name, role: n.role, created_at: n.created_at, first_login: firstLogin, refused: n.action === 'USER_LOGIN_REFUSED' };
+      });
     },
   },
 
@@ -622,7 +660,7 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
 
   audit: {
     permission: 'view_audit_logs',
-    list: ({ db }) => rows(db.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(500)),
+    list: ({ db }) => rows(db.from('audit_logs').select('*').or(`entity_type.is.null,entity_type.neq.${LOGIN_ENTITY}`).order('created_at', { ascending: false }).limit(500)),
   },
 };
 

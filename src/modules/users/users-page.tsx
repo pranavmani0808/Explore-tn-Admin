@@ -3,17 +3,17 @@ import { DataTable, Column } from '@/components/tables/data-table';
 import { staffList, staffUpdate } from '@/lib/staff-api';
 import { useAuth } from '@/lib/auth/context';
 import { hasPermission } from '@/lib/permissions/rbac';
-import { ShieldCheck, UserCheck, Eye, Edit, Trash2, Plus, Users, UserCog, Ban } from 'lucide-react';
+import { ShieldCheck, UserCheck, Eye, Edit, Trash2, Plus, Users, UserCog, Ban, RotateCcw, UserX } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ConfirmModal } from '@/components/modals/confirm-modal';
 import { UserEditorModal } from './user-editor-modal';
+import { LoginsTable } from './logins-table';
 
 export const UsersPage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'all' | 'staff' | 'users'>('all');
+  const [activeTab, setActiveTab] = useState<'all' | 'staff' | 'users' | 'logins'>('all');
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [mainSiteConnected, setMainSiteConnected] = useState(true);
   const { user: me } = useAuth();
   const canManageStaff = me ? hasPermission(me.role, 'manage_rbac') : false;
   const [search, setSearch] = useState('');
@@ -25,6 +25,10 @@ export const UsersPage: React.FC = () => {
   const [editingUser, setEditingUser] = useState<any | null>(null);
   const [modalMode, setModalMode] = useState<'user' | 'staff'>('staff');
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
+  const [oldTarget, setOldTarget] = useState<any | null>(null);
+  const [suspendTarget, setSuspendTarget] = useState<any | null>(null);
+  const [suspendFor, setSuspendFor] = useState<'week' | 'forever'>('week');
+  const [busy, setBusy] = useState(false);
 
   const toRow = (u: any) => ({
     id: u.id,
@@ -34,17 +38,17 @@ export const UsersPage: React.FC = () => {
     status: (u.status || 'ACTIVE').toUpperCase(),
     suspendedUntil: u.suspended_until ? new Date(u.suspended_until).toLocaleDateString() : null,
     created: u.created_at ? u.created_at.split('T')[0] : '—',
-    source: u.source,
-    lastSignIn: u.last_sign_in_at ? new Date(u.last_sign_in_at).toLocaleDateString() : '—',
+    hasLogin: u.has_login,
+    olderAccount: u.older_account,
+    lastSignIn: u.last_sign_in_at ? new Date(u.last_sign_in_at).toLocaleString() : null,
   });
 
   const fetchUsers = async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await staffList<{ users: any[]; mainSiteConnected: boolean }>('users');
+      const res = await staffList<{ users: any[] }>('users');
       setUsers(res.users.map(toRow));
-      setMainSiteConnected(res.mainSiteConnected);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -90,38 +94,50 @@ export const UsersPage: React.FC = () => {
     return filteredUsers.slice((page - 1) * pageSize, page * pageSize);
   }, [filteredUsers, page, pageSize]);
 
+  // A saved account comes back without its login details, so keep the ones on screen.
+  const mergeSaved = (id: string, saved: any) =>
+    setUsers((prev) => prev.map((u) => (u.id === id ? { ...u, ...toRow(saved), hasLogin: u.hasLogin, olderAccount: u.olderAccount, lastSignIn: u.lastSignIn } : u)));
+
   // Errors are thrown so the editor modal shows them and stays open.
   const handleSaveUser = async (formData: any) => {
     if (editingUser) {
       const saved = await staffUpdate('users', { id: editingUser.id, name: formData.name, role: formData.role, status: formData.status, password: formData.password || undefined });
-      setUsers((prev) => prev.map((u) => (u.id === saved.id ? { ...u, ...toRow(saved), source: u.source, lastSignIn: u.lastSignIn } : u)));
+      mergeSaved(editingUser.id, saved);
     } else {
       const saved = await staffUpdate('staff-create', { name: formData.name, email: formData.email, password: formData.password, role: formData.role });
-      setUsers((prev) => [toRow(saved), ...prev]);
+      setUsers((prev) => [toRow({ ...saved, has_login: true }), ...prev]);
     }
   };
 
-  const suspendForWeek = async (u: any) => {
-    if (!window.confirm(`Suspend ${u.email} for 1 week? They can't sign in until then; access comes back by itself.`)) return;
+  // Runs one account action, shows its error on the page, and closes whichever dialog asked for it.
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
     try {
-      const saved = await staffUpdate('users', { action: 'suspend', id: u.id });
-      setUsers((prev) => prev.map((x) => (x.id === saved.id ? { ...x, ...toRow(saved), source: x.source, lastSignIn: x.lastSignIn } : x)));
-    } catch (err: any) {
-      setError(err.message);
-    }
-  };
-
-  const handleDeleteUser = async () => {
-    if (!deleteTarget) return;
-    try {
-      await staffUpdate('users', { action: 'delete', id: deleteTarget.id });
-      setUsers((prev) => prev.filter((u) => u.id !== deleteTarget.id));
+      await action();
     } catch (err: any) {
       setError(err.message);
     } finally {
+      setBusy(false);
       setDeleteTarget(null);
+      setOldTarget(null);
+      setSuspendTarget(null);
     }
   };
+
+  const handleSuspend = () =>
+    run(async () => mergeSaved(suspendTarget.id, await staffUpdate('users', { action: 'suspend', id: suspendTarget.id, duration: suspendFor })));
+  const handleUnsuspend = (u: any) => run(async () => mergeSaved(u.id, await staffUpdate('users', { action: 'unsuspend', id: u.id })));
+  const handleDeleteUser = () =>
+    run(async () => {
+      await staffUpdate('users', { action: 'delete', id: deleteTarget.id });
+      setUsers((prev) => prev.filter((u) => u.id !== deleteTarget.id));
+    });
+  const handleRemoveOld = () =>
+    run(async () => {
+      await staffUpdate('users', { action: 'remove-old', id: oldTarget.id });
+      await fetchUsers(); // the newer login takes its place in the list
+    });
 
   const columns: Column<any>[] = [
     {
@@ -131,6 +147,7 @@ export const UsersPage: React.FC = () => {
         <div>
           <p className="font-bold text-white">{u.name}</p>
           <p className="text-xs font-mono text-zinc-400">{u.email}</p>
+          {u.olderAccount && <p className="text-xs text-amber-400">Older account: a newer login uses this email</p>}
         </div>
       ),
     },
@@ -178,7 +195,7 @@ export const UsersPage: React.FC = () => {
       render: (u) => (
         <div className="font-mono text-xs text-zinc-400">
           <p>{u.created}</p>
-          <p className="text-xs text-zinc-500">{u.source === 'main site' ? `Main site · last sign-in ${u.lastSignIn}` : 'Database only'}</p>
+          <p className="text-xs text-zinc-500">{!u.hasLogin ? 'No login' : u.lastSignIn ? `Last sign-in ${u.lastSignIn}` : 'Never signed in'}</p>
         </div>
       ),
     },
@@ -189,6 +206,7 @@ export const UsersPage: React.FC = () => {
       render: (u) => {
         if (u.id === me?.id) return <span className="text-xs font-mono text-zinc-500">You</span>;
         if (isStaffRole(u.role) && !canManageStaff) return null;
+        const isSuper = u.role === 'SUPER_ADMIN'; // the staff API refuses to suspend or delete these
         return (
         <div className="flex items-center justify-end gap-1.5">
           <button
@@ -202,24 +220,49 @@ export const UsersPage: React.FC = () => {
           >
             <Edit className="size-3.5" />
           </button>
-          {u.status !== 'SUSPENDED' && (
+          {u.status === 'SUSPENDED' ? (
             <button
-              onClick={() => suspendForWeek(u)}
+              onClick={() => handleUnsuspend(u)}
+              disabled={busy}
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-emerald-400 hover:bg-emerald-500/10 transition-colors cursor-pointer disabled:opacity-50"
+              title="Lift suspension"
+              aria-label={`Lift the suspension of ${u.email}`}
+            >
+              <RotateCcw className="size-3.5" />
+            </button>
+          ) : !isSuper && (
+            <button
+              onClick={() => {
+                setSuspendFor('week');
+                setSuspendTarget(u);
+              }}
               className="p-1.5 rounded-lg text-zinc-400 hover:text-amber-400 hover:bg-amber-500/10 transition-colors cursor-pointer"
-              title="Suspend for 1 week"
-              aria-label={`Suspend ${u.email} for 1 week`}
+              title="Suspend"
+              aria-label={`Suspend ${u.email}`}
             >
               <Ban className="size-3.5" />
             </button>
           )}
-          <button
-            onClick={() => setDeleteTarget(u)}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
-            title="Delete permanently"
-            aria-label={`Delete ${u.email} permanently`}
-          >
-            <Trash2 className="size-3.5" />
-          </button>
+          {u.olderAccount && !isSuper && (
+            <button
+              onClick={() => setOldTarget(u)}
+              className="p-1.5 rounded-lg text-amber-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+              title="Remove older account"
+              aria-label={`Remove the older account of ${u.email}`}
+            >
+              <UserX className="size-3.5" />
+            </button>
+          )}
+          {!isSuper && (
+            <button
+              onClick={() => setDeleteTarget(u)}
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+              title="Delete permanently"
+              aria-label={`Delete ${u.email} permanently`}
+            >
+              <Trash2 className="size-3.5" />
+            </button>
+          )}
         </div>
         );
       },
@@ -256,19 +299,12 @@ export const UsersPage: React.FC = () => {
         </div>
       </div>
 
-      {!loading && !mainSiteConnected && (
-        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs">
-          Main-site accounts aren't listed: travelers sign in with Clerk, and the staff API has no CLERK_SECRET_KEY. Add the
-          main site's CLERK_SECRET_KEY to this app's environment to see every account.
-        </div>
-      )}
-
       {error && (
         <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs">{error}</div>
       )}
 
       {/* Tabs */}
-      <div className="flex items-center gap-1 p-1 bg-zinc-900 border border-zinc-800 rounded-xl w-fit text-xs font-mono">
+      <div className="flex items-center flex-wrap gap-1 p-1 bg-zinc-900 border border-zinc-800 rounded-xl w-fit text-xs font-mono">
         <button
           onClick={() => {
             setActiveTab('all');
@@ -302,10 +338,17 @@ export const UsersPage: React.FC = () => {
         >
           Travelers & Scouts ({users.filter((u) => !isStaffRole(u.role)).length})
         </button>
+        <button
+          onClick={() => setActiveTab('logins')}
+          className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+            activeTab === 'logins' ? 'bg-emerald-500 text-black font-bold' : 'text-zinc-400 hover:text-white'
+          }`}
+        >
+          Logins
+        </button>
       </div>
 
-      {/* Data Table */}
-      <DataTable
+      {activeTab === 'logins' ? <LoginsTable /> : <DataTable
         columns={columns}
         data={pagedUsers}
         totalCount={filteredUsers.length}
@@ -318,7 +361,7 @@ export const UsersPage: React.FC = () => {
           setPage(1);
         }}
         searchPlaceholder="Search by name, email, or role..."
-      />
+      />}
 
       {/* User / Staff Editor Modal */}
       <UserEditorModal
@@ -336,12 +379,47 @@ export const UsersPage: React.FC = () => {
       <ConfirmModal
         isOpen={Boolean(deleteTarget)}
         title={`Delete Account: ${deleteTarget?.name}`}
-        description={`Permanently delete "${deleteTarget?.email}"? Their login, profile, saved trips and reviews are removed from the database and the main site. This cannot be undone. To block access but keep the account, edit it and set the status to Suspended instead.`}
+        description={`Permanently delete "${deleteTarget?.email}"? Their login, profile, saved trips and reviews are removed from the database and the main site. This cannot be undone. To block access but keep the account, suspend it instead.`}
         variant="danger"
         confirmLabel="Delete Permanently"
+        loading={busy}
         onConfirm={handleDeleteUser}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      <ConfirmModal
+        isOpen={Boolean(oldTarget)}
+        title={`Remove older account: ${oldTarget?.name}`}
+        description={`"${oldTarget?.email}" signed in with a newer login. Remove the older account with its profile, saved trips and reviews? The newer login stays and starts with a fresh account at its next sign-in. This cannot be undone.`}
+        variant="danger"
+        confirmLabel="Remove Older Account"
+        loading={busy}
+        onConfirm={handleRemoveOld}
+        onCancel={() => setOldTarget(null)}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(suspendTarget)}
+        title={`Suspend Account: ${suspendTarget?.name}`}
+        description={`"${suspendTarget?.email}" can't sign in while suspended. Nothing is deleted.`}
+        variant="danger"
+        confirmLabel="Suspend"
+        loading={busy}
+        onConfirm={handleSuspend}
+        onCancel={() => setSuspendTarget(null)}
+      >
+        <label className="block text-xs text-zinc-400">
+          How long
+          <select
+            value={suspendFor}
+            onChange={(e) => setSuspendFor(e.target.value as 'week' | 'forever')}
+            className="mt-1 w-full h-10 px-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-emerald-500"
+          >
+            <option value="week">1 week, then access comes back by itself</option>
+            <option value="forever">Until an admin lifts it</option>
+          </select>
+        </label>
+      </ConfirmModal>
     </div>
   );
 };
