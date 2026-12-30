@@ -2,7 +2,7 @@
 // signed-in staff member's Supabase access token; the role and permission are checked here,
 // on the server, before the secret-key client touches the database.
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
-import { hasPermission, mapDatabaseRoleToStaffRole } from '../src/lib/permissions/rbac.js';
+import { hasPermission, isProtectedSuperAdmin, mapDatabaseRoleToStaffRole } from '../src/lib/permissions/rbac.js';
 import { EXPLORE_TN_EVENTS } from '../src/lib/events-data.js';
 import type { StaffPermission, StaffRole } from '../src/types/staff';
 
@@ -210,6 +210,8 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
       const oneWeek = body.action === 'suspend' && body.duration !== 'forever';
       if (body.action === 'suspend') Object.assign(patch, { status: 'suspended', suspended_until: oneWeek ? new Date(Date.now() + WEEK_HOURS * 3600 * 1000).toISOString() : null });
       if (body.action === 'unsuspend') Object.assign(patch, { status: 'active', suspended_until: null });
+      // Takes away all staff access. Any other staff role can be picked in the editor instead.
+      if (body.action === 'remove-super-admin') patch.role = 'explorer';
       if (patch.role) patch.role = String(patch.role).toLowerCase();
       if (patch.status) patch.status = String(patch.status).toLowerCase();
       need(!patch.role || STAFF_ROLES.has(patch.role) || TRAVELER_ROLES.has(patch.role), 'Unknown role');
@@ -217,6 +219,11 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
 
       const account = await findAccount(db, String(body.id));
       const { login, email } = account;
+      const losesSuperAdmin = account.role === 'super_admin' && Boolean(patch.role) && patch.role !== 'super_admin';
+      need(body.action !== 'remove-super-admin' || losesSuperAdmin, 'This account is not a Super Admin');
+      // Covers the editor's role field as well as the remove button. guardAccount below stops anyone removing
+      // their own role, so the person doing this always stays a Super Admin too.
+      if (losesSuperAdmin && (isProtectedSuperAdmin(email) || isProtectedSuperAdmin(login?.email))) throw new HttpError(403, 'This account always stays a Super Admin');
       const statusChanges = Boolean(patch.status) && (patch.status !== (account.row?.status ?? 'active') || body.action === 'suspend');
       guardAccount(ctx, account, statusChanges && patch.status !== 'active' ? 'suspended' : 'change');
       if (patch.role && STAFF_ROLES.has(patch.role) && !hasPermission(ctx.staff.role, 'manage_rbac')) throw new HttpError(403, 'Only a Super Admin can change staff accounts');
@@ -242,7 +249,7 @@ const resources: Record<string, { permission: StaffPermission; list?: (c: Ctx) =
       // A status set by hand (active, or suspended with no end date) replaces any timed suspension.
       if (statusChanges && patch.suspended_until === undefined) patch.suspended_until = null;
       const updated = await rows(db.from('users').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', rowId).select('id, name, email, role, status, suspended_until, created_at').single());
-      const action = !statusChanges ? 'USER_UPDATED' : patch.status === 'suspended' ? 'USER_SUSPENDED' : 'USER_UPDATED';
+      const action = losesSuperAdmin ? 'SUPER_ADMIN_REMOVED' : !statusChanges ? 'USER_UPDATED' : patch.status === 'suspended' ? 'USER_SUSPENDED' : 'USER_UPDATED';
       await audit(ctx, body.action === 'unsuspend' ? 'USER_UNSUSPENDED' : action, 'user', rowId, email, patch);
       return updated;
     },

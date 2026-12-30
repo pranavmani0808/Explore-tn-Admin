@@ -132,6 +132,11 @@ export function hasPermission(role: StaffRole, permission: StaffPermission): boo
   return ROLE_PERMISSIONS[role]?.includes(permission) ?? false;
 }
 
+// The one account that always stays Super Admin. The staff API refuses to change its role; the Users page
+// uses the same check to hide the option.
+const PROTECTED_SUPER_ADMIN = 'pranavmani0808@gmail.com';
+export const isProtectedSuperAdmin = (email?: string | null) => String(email ?? '').trim().toLowerCase() === PROTECTED_SUPER_ADMIN;
+
 // The staff role comes only from public.users.role. No email or domain grants access by itself.
 export function mapDatabaseRoleToStaffRole(dbRole: string): StaffRole | null {
   switch (dbRole?.toUpperCase()) {

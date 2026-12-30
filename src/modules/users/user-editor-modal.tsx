@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, User, Mail, Shield, CheckCircle2, Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { isProtectedSuperAdmin } from '@/lib/permissions/rbac';
 
 interface UserEditorModalProps {
   isOpen: boolean;
@@ -96,6 +97,7 @@ export const UserEditorModal: React.FC<UserEditorModalProps> = ({
     }
   };
 
+  const roleLocked = initialData?.role === 'SUPER_ADMIN' && isProtectedSuperAdmin(initialData.email);
   const rolesList = mode === 'staff' ? STAFF_ROLES : USER_ROLES;
 
   return (
@@ -198,8 +200,9 @@ export const UserEditorModal: React.FC<UserEditorModalProps> = ({
               </label>
               <select
                 value={formData.role}
+                disabled={roleLocked}
                 onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-                className="w-full h-10 px-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-emerald-500"
+                className="w-full h-10 px-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-emerald-500 disabled:opacity-50"
               >
                 {rolesList.map((r) => (
                   <option key={r.value} value={r.value}>
@@ -207,6 +210,7 @@ export const UserEditorModal: React.FC<UserEditorModalProps> = ({
                   </option>
                 ))}
               </select>
+              {roleLocked && <span className="text-xs text-zinc-500 mt-1 block">This account always stays a Super Admin.</span>}
             </div>
 
             <div>

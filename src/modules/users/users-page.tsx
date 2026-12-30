@@ -2,8 +2,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { DataTable, Column } from '@/components/tables/data-table';
 import { staffList, staffUpdate } from '@/lib/staff-api';
 import { useAuth } from '@/lib/auth/context';
-import { hasPermission } from '@/lib/permissions/rbac';
-import { ShieldCheck, UserCheck, Eye, Edit, Trash2, Plus, Users, UserCog, Ban, RotateCcw, UserX } from 'lucide-react';
+import { hasPermission, isProtectedSuperAdmin } from '@/lib/permissions/rbac';
+import { ShieldCheck, UserCheck, Eye, Edit, Trash2, Plus, Users, UserCog, Ban, RotateCcw, UserX, ShieldOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ConfirmModal } from '@/components/modals/confirm-modal';
 import { UserEditorModal } from './user-editor-modal';
@@ -28,6 +28,7 @@ export const UsersPage: React.FC = () => {
   const [oldTarget, setOldTarget] = useState<any | null>(null);
   const [suspendTarget, setSuspendTarget] = useState<any | null>(null);
   const [suspendFor, setSuspendFor] = useState<'week' | 'forever'>('week');
+  const [superTarget, setSuperTarget] = useState<any | null>(null);
   const [busy, setBusy] = useState(false);
 
   const toRow = (u: any) => ({
@@ -122,12 +123,15 @@ export const UsersPage: React.FC = () => {
       setDeleteTarget(null);
       setOldTarget(null);
       setSuspendTarget(null);
+      setSuperTarget(null);
     }
   };
 
   const handleSuspend = () =>
     run(async () => mergeSaved(suspendTarget.id, await staffUpdate('users', { action: 'suspend', id: suspendTarget.id, duration: suspendFor })));
   const handleUnsuspend = (u: any) => run(async () => mergeSaved(u.id, await staffUpdate('users', { action: 'unsuspend', id: u.id })));
+  const handleRemoveSuper = () =>
+    run(async () => mergeSaved(superTarget.id, await staffUpdate('users', { action: 'remove-super-admin', id: superTarget.id })));
   const handleDeleteUser = () =>
     run(async () => {
       await staffUpdate('users', { action: 'delete', id: deleteTarget.id });
@@ -241,6 +245,16 @@ export const UsersPage: React.FC = () => {
               aria-label={`Suspend ${u.email}`}
             >
               <Ban className="size-3.5" />
+            </button>
+          )}
+          {isSuper && !isProtectedSuperAdmin(u.email) && (
+            <button
+              onClick={() => setSuperTarget(u)}
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+              title="Remove Super Admin"
+              aria-label={`Remove Super Admin from ${u.email}`}
+            >
+              <ShieldOff className="size-3.5" />
             </button>
           )}
           {u.olderAccount && !isSuper && (
@@ -385,6 +399,17 @@ export const UsersPage: React.FC = () => {
         loading={busy}
         onConfirm={handleDeleteUser}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(superTarget)}
+        title={`Remove Super Admin: ${superTarget?.name}`}
+        description={`"${superTarget?.email}" loses all access to this console and becomes a regular traveler. Nothing is deleted. To keep them as staff, edit the account and pick another role instead.`}
+        variant="danger"
+        confirmLabel="Remove Super Admin"
+        loading={busy}
+        onConfirm={handleRemoveSuper}
+        onCancel={() => setSuperTarget(null)}
       />
 
       <ConfirmModal
