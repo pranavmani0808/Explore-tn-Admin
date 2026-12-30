@@ -90,7 +90,9 @@ async function findAccount(db: SupabaseClient, id: string) {
 
 function guardAccount(ctx: Ctx, account: Awaited<ReturnType<typeof findAccount>>, verb: string) {
   if (account.login?.id === ctx.staff.id || account.row?.id === ctx.staff.id) throw new HttpError(400, 'You cannot change your own account here');
-  if (account.role === 'super_admin' && verb !== 'change') throw new HttpError(403, `A Super Admin account cannot be ${verb}`);
+  if (verb !== 'change' && (isProtectedSuperAdmin(account.email) || isProtectedSuperAdmin(account.login?.email))) throw new HttpError(403, `This account always stays a Super Admin and cannot be ${verb}`);
+  // Another Super Admin may delete a Super Admin (manage_rbac below), but not suspend one.
+  if (account.role === 'super_admin' && verb !== 'change' && verb !== 'deleted') throw new HttpError(403, `A Super Admin account cannot be ${verb}`);
   if (STAFF_ROLES.has(account.role) && !hasPermission(ctx.staff.role, 'manage_rbac')) throw new HttpError(403, 'Only a Super Admin can change staff accounts');
 }
 
