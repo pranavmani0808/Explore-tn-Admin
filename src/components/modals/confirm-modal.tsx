@@ -10,6 +10,7 @@ interface ConfirmModalProps {
   cancelLabel?: string;
   variant?: 'danger' | 'primary';
   loading?: boolean;
+  children?: React.ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -22,6 +23,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   cancelLabel = 'Cancel',
   variant = 'danger',
   loading,
+  children,
   onConfirm,
   onCancel,
 }) => {
@@ -44,6 +46,8 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
             <X className="size-4" />
           </button>
         </div>
+
+        {children}
 
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-800/80">
           <Button variant="outline" size="sm" onClick={onCancel} disabled={loading}>
